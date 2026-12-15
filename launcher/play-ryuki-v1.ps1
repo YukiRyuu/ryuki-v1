@@ -1,0 +1,376 @@
+﻿# Ryuki V1 launcher (larp-based). Start it with "PLAY.cmd".
+# It checks your PC, shows a small options window (your choices are remembered in options.txt),
+# asks for the game once, and makes a log zip on your Desktop if something goes wrong.
+#
+# Testing only: -DryRun shows what it would start without starting it; -NoWindow skips the options window;
+# LARP_CARD_TEST='<name>|<GB>|<PCI\VEN_xxxx>|<WxH>|<threads>' pretends to be another PC.
+param([switch]$DryRun, [switch]$NoWindow, [string]$Snapshot = '')
+$ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+[System.Windows.Forms.Application]::EnableVisualStyles()
+$app = 'Ryuki V1'
+function Show-Box($text, $buttons = 'OK', $icon = 'Information') {
+    [System.Windows.Forms.MessageBox]::Show($text, $app, $buttons, $icon)
+}
+$here = Split-Path -Parent $MyInvocation.MyCommand.Path
+$bin = Join-Path $here 'bin'
+$exe = Join-Path $bin 'larp.exe'
+$logs = Join-Path $here 'logs'
+$cache = Join-Path $here 'cache'
+$data = Join-Path $here 'data'
+
+# 1. Files from a downloaded zip are marked "from the internet": unmark ours.
+Get-ChildItem -LiteralPath $here -Recurse -File -ErrorAction SilentlyContinue | Unblock-File -ErrorAction SilentlyContinue
+
+# 2. The folder must be a normal, writable one (not inside the zip, not Program Files).
+try {
+    New-Item -ItemType Directory -Force $logs, $cache, $data | Out-Null
+    $probe = Join-Path $logs 'write-test.tmp'; Set-Content -LiteralPath $probe -Value 'ok'; Remove-Item -LiteralPath $probe
+} catch {
+    Show-Box "This folder can't be written to:`n$here`n`nUnzip the whole zip first, into a normal folder such as D:\Games\Ryuki (not Program Files, not the Desktop's zip preview), then start PLAY.cmd from there." 'OK' 'Warning' | Out-Null
+    exit 1
+}
+if (-not (Test-Path -LiteralPath $exe)) {
+    Show-Box "bin\larp.exe is missing. Unzip the whole zip again (your antivirus may have removed it: allow it, then unzip again)." 'OK' 'Warning' | Out-Null
+    exit 1
+}
+
+# 3. Microsoft Visual C++ runtime (larp needs it).
+$sys = Join-Path $env:SystemRoot 'System32'
+if (-not ((Test-Path (Join-Path $sys 'vcruntime140_1.dll')) -and (Test-Path (Join-Path $sys 'msvcp140.dll')))) {
+    $a = Show-Box "One Microsoft component is missing: the Visual C++ Redistributable (x64).`n`nClick Yes to download it from Microsoft. Install it, then start PLAY.cmd again." 'YesNo' 'Warning'
+    if ($a -eq 'Yes') { Start-Process 'https://aka.ms/vs/17/release/vc_redist.x64.exe' }
+    exit 1
+}
+
+# 4. This PC: the graphics card (the one with the most memory; skips built-in graphics and virtual displays),
+#    its video memory, the screen and the CPU.
+$card = $null
+try {
+    $class = 'HKLM:\SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}'
+    $card = Get-ChildItem $class -ErrorAction SilentlyContinue | Where-Object { $_.PSChildName -match '^\d{4}$' } | ForEach-Object {
+        $p = Get-ItemProperty $_.PSPath -ErrorAction SilentlyContinue
+        $m = $p.'HardwareInformation.qwMemorySize'
+        if ($m -is [byte[]]) { $m = [BitConverter]::ToUInt64($m, 0) }
+        if (-not $m) { $m = $p.'HardwareInformation.MemorySize'; if ($m -is [byte[]]) { $m = [BitConverter]::ToUInt32($m, 0) } }
+        [pscustomobject]@{ Name = "$($p.DriverDesc)"; Bytes = [double]$m; Id = "$($p.MatchingDeviceId)" }
+    } | Where-Object { $_.Bytes -gt 0 } | Sort-Object Bytes -Descending | Select-Object -First 1
+} catch { }
+if (-not $card) {
+    $vc0 = Get-CimInstance Win32_VideoController -ErrorAction SilentlyContinue | Select-Object -First 1
+    $card = [pscustomobject]@{ Name = "$($vc0.Name)"; Bytes = [double]$vc0.AdapterRAM; Id = "$($vc0.PNPDeviceID)" }
+}
+$vcs = @(Get-CimInstance Win32_VideoController -ErrorAction SilentlyContinue | Where-Object { $_.CurrentHorizontalResolution })
+$vc = $vcs | Where-Object { $_.Name -eq $card.Name } | Select-Object -First 1
+if (-not $vc) { $vc = $vcs | Select-Object -First 1 }
+$sw = 1920; $sh = 1080
+if ($vc) { $sw = [int]$vc.CurrentHorizontalResolution; $sh = [int]$vc.CurrentVerticalResolution }
+$threads = [Environment]::ProcessorCount
+if ($env:LARP_CARD_TEST) {
+    $t = $env:LARP_CARD_TEST -split '\|'
+    $card = [pscustomobject]@{ Name = $t[0]; Bytes = [double]$t[1] * 1GB; Id = $t[2] }
+    $sw, $sh = $t[3] -split 'x' | ForEach-Object { [int]$_ }
+    $threads = [int]$t[4]
+}
+$gb = [math]::Round($card.Bytes / 1GB, 1)
+$name = $card.Name
+$maker = 'other'
+if ($card.Id -match 'VEN_1002') { $maker = 'AMD' } elseif ($card.Id -match 'VEN_10DE') { $maker = 'NVIDIA' } elseif ($card.Id -match 'VEN_8086') { $maker = 'Intel' }
+$family = switch -Regex ($name) {
+    'RX 9\d{3}' { 'RDNA 4'; break }
+    'RX 7\d{3}' { 'RDNA 3'; break }
+    'RX 6\d{3}' { 'RDNA 2'; break }
+    default     { '' }
+}
+# Rough power, for the render size: high (7900, 9070 XT, RTX 4080/4090/5080/5090, 4070 Ti Super), mid, low.
+$tier = switch -Regex ($name) {
+    '7900|9070 XT|RTX 4080|RTX 4090|RTX 5080|RTX 5090|4070 Ti SUPER' { 'high'; break }
+    '7800|9070|6950|6900|6800|RTX 4070|RTX 5070|RTX 3080|RTX 3090'  { 'mid'; break }
+    default                                                         { 'low' }
+}
+
+# 5. What "Auto" picks for this card.
+#    Series X needs about 13.5 GB of video memory at 1440p, Series S about 9 GB.
+$autoPicture = 'x1440'
+if ($gb -lt 10) { $autoPicture = 'low8' }
+elseif ($tier -eq 'low') { $autoPicture = 's1080' }
+elseif ($gb -lt 15) { $autoPicture = 's1440' }
+$autoRender = @{ high = 'quality'; mid = 'balanced'; low = 'performance' }[$tier]
+$pictureNames = [ordered]@{
+    'auto'  = 'Auto: picked for my card (recommended)'
+    'x1440' = 'Series X, 1440p: best picture (16 GB+ video memory)'
+    's1440' = 'Series S, 1440p: lighter textures and effects (10 GB+)'
+    's1080' = 'Series S, 1080p: faster (10 GB+)'
+    'low8'  = '8 GB card (experimental): Series S, 1080p, smaller render size and textures'
+}
+$renderNames = [ordered]@{
+    'auto'        = 'Auto (by card)'
+    'quality'     = 'Quality: 67%'
+    'balanced'    = 'Balanced: 58%'
+    'performance' = 'Performance: 50%'
+}
+
+# 6. Options: remembered in options.txt, changed in the window.
+$optFile = Join-Path $here 'options.txt'
+$opt = [ordered]@{ picture = 'auto'; render = 'auto'; framegen = 'on'; unlock = 'off'; panel = 'off'; windowed = 'off'; uhd = 'off'; hdr = 'off' }
+if (Test-Path -LiteralPath $optFile) {
+    foreach ($line in Get-Content -LiteralPath $optFile) {
+        if ($line -match '^\s*([a-z]+)\s*=\s*(\S+)\s*$' -and $opt.Contains($Matches[1])) { $opt[$Matches[1]] = $Matches[2] }
+    }
+}
+if (-not $pictureNames.Contains($opt.picture)) { $opt.picture = 'auto' }
+if (-not $renderNames.Contains($opt.render)) { $opt.render = 'auto' }
+
+if (-not $NoWindow) {
+    $form = New-Object System.Windows.Forms.Form
+    $form.Text = $app
+    $form.AutoSize = $true
+    $form.AutoSizeMode = 'GrowAndShrink'
+    $form.FormBorderStyle = 'FixedDialog'
+    $form.MaximizeBox = $false
+    $form.MinimizeBox = $false
+    $form.StartPosition = 'CenterScreen'
+    $form.Font = New-Object System.Drawing.Font('Segoe UI', 10)
+    $form.Padding = New-Object System.Windows.Forms.Padding(12)
+    $form.TopMost = $true
+    $flow = New-Object System.Windows.Forms.FlowLayoutPanel
+    $flow.FlowDirection = 'TopDown'
+    $flow.AutoSize = $true
+    $flow.AutoSizeMode = 'GrowAndShrink'
+    $flow.WrapContents = $false
+    $form.Controls.Add($flow)
+    function New-Label($text, [switch]$Bold) {
+        $l = New-Object System.Windows.Forms.Label
+        $l.Text = $text; $l.AutoSize = $true; $l.Margin = New-Object System.Windows.Forms.Padding(3, 2, 3, 2)
+        if ($Bold) { $l.Font = New-Object System.Drawing.Font('Segoe UI', 10, [System.Drawing.FontStyle]::Bold) }
+        $l
+    }
+    $flow.Controls.Add((New-Label "Your PC: $name, $gb GB video memory" -Bold))
+    $flow.Controls.Add((New-Label "Screen ${sw}x${sh}, $threads CPU threads"))
+    $flow.Controls.Add((New-Label "Auto picks: $($pictureNames[$autoPicture]); render size $($renderNames[$autoRender])"))
+
+    function New-Group($title) {
+        $g = New-Object System.Windows.Forms.GroupBox
+        $g.Text = $title; $g.AutoSize = $true; $g.AutoSizeMode = 'GrowAndShrink'
+        $g.Margin = New-Object System.Windows.Forms.Padding(3, 10, 3, 3)
+        $inner = New-Object System.Windows.Forms.FlowLayoutPanel
+        $inner.FlowDirection = 'TopDown'; $inner.AutoSize = $true; $inner.AutoSizeMode = 'GrowAndShrink'; $inner.WrapContents = $false
+        $inner.Dock = 'Fill'
+        $g.Controls.Add($inner)
+        $flow.Controls.Add($g)
+        $inner
+    }
+    $picBox = New-Group 'Picture'
+    $radios = @{}
+    foreach ($k in $pictureNames.Keys) {
+        $r = New-Object System.Windows.Forms.RadioButton
+        $r.Text = $pictureNames[$k]; $r.AutoSize = $true; $r.Tag = $k
+        $r.Checked = ($k -eq $opt.picture)
+        $picBox.Controls.Add($r); $radios[$k] = $r
+    }
+    $renBox = New-Group 'Render size (upscaled by FSR)'
+    $combo = New-Object System.Windows.Forms.ComboBox
+    $combo.DropDownStyle = 'DropDownList'; $combo.Width = 300
+    foreach ($k in $renderNames.Keys) { [void]$combo.Items.Add($renderNames[$k]) }
+    $combo.SelectedIndex = [array]::IndexOf(@($renderNames.Keys), $opt.render)
+    $renBox.Controls.Add($combo)
+    $more = New-Group 'Options'
+    function New-Check($text, $on) {
+        $c = New-Object System.Windows.Forms.CheckBox
+        $c.Text = $text; $c.AutoSize = $true; $c.Checked = ($on -eq 'on')
+        $more.Controls.Add($c); $c
+    }
+    $cFg = New-Check 'Frame generation (shows about twice as many pictures)' $opt.framegen
+    $cUnlock = New-Check 'Unlock fps above 60 (experimental: the game runs faster than on a console)' $opt.unlock
+    $cPanel = New-Check 'Show the fps panel (F9 turns it on and off in game)' $opt.panel
+    $cWin = New-Check 'Play in a window instead of full screen' $opt.windowed
+    $cUhd = New-Check '4K output (3840 x 2160; heavier, about a quarter fewer frames than 1440p)' $opt.uhd
+    $cHdr = New-Check 'HDR (turn on Use HDR in Windows display settings first)' $opt.hdr
+
+    $buttons = New-Object System.Windows.Forms.FlowLayoutPanel
+    $buttons.AutoSize = $true; $buttons.Margin = New-Object System.Windows.Forms.Padding(3, 12, 3, 3)
+    $play = New-Object System.Windows.Forms.Button
+    $play.Text = 'Play'; $play.Width = 120; $play.Height = 34; $play.DialogResult = 'OK'
+    $cancel = New-Object System.Windows.Forms.Button
+    $cancel.Text = 'Cancel'; $cancel.Width = 100; $cancel.Height = 34; $cancel.DialogResult = 'Cancel'
+    $buttons.Controls.Add($play); $buttons.Controls.Add($cancel)
+    $flow.Controls.Add($buttons)
+    $form.AcceptButton = $play
+    $form.CancelButton = $cancel
+    if ($Snapshot) {
+        $form.Add_Shown({
+            $form.Refresh()
+            $bmp = New-Object System.Drawing.Bitmap($form.Width, $form.Height)
+            $form.DrawToBitmap($bmp, (New-Object System.Drawing.Rectangle(0, 0, $form.Width, $form.Height)))
+            $bmp.Save($Snapshot, [System.Drawing.Imaging.ImageFormat]::Png)
+            $form.DialogResult = 'Cancel'
+        })
+    }
+    $answer = $form.ShowDialog()
+    if ($Snapshot) { exit 0 }
+    if ($answer -ne 'OK') { exit 0 }
+    foreach ($k in $radios.Keys) { if ($radios[$k].Checked) { $opt.picture = $k } }
+    $opt.render = @($renderNames.Keys)[$combo.SelectedIndex]
+    $opt.framegen = if ($cFg.Checked) { 'on' } else { 'off' }
+    $opt.unlock = if ($cUnlock.Checked) { 'on' } else { 'off' }
+    $opt.panel = if ($cPanel.Checked) { 'on' } else { 'off' }
+    $opt.windowed = if ($cWin.Checked) { 'on' } else { 'off' }
+    $opt.uhd = if ($cUhd.Checked) { 'on' } else { 'off' }
+    $opt.hdr = if ($cHdr.Checked) { 'on' } else { 'off' }
+    ($opt.Keys | ForEach-Object { "$_=$($opt[$_])" }) | Set-Content -LiteralPath $optFile -Encoding ascii
+}
+
+# 7. What the choices mean.
+$picture = $opt.picture
+if ($picture -eq 'auto') { $picture = $autoPicture }
+if ($picture -eq 'x1440' -and $gb -lt 13) {
+    $a = Show-Box "Series X needs about 13.5 GB of video memory at 1440p; your card has $gb GB. It may stutter or crash.`n`nStart anyway?" 'YesNo' 'Warning'
+    if ($a -ne 'Yes') { exit 0 }
+}
+function Get-Output([int]$want) {
+    if ($want -ge 1440 -and $sw -ge 2560 -and $sh -ge 1440) { return '2560x1440' }
+    if ($sw -ge 1920 -and $sh -ge 1080) { return '1920x1080' }
+    return '1280x720'
+}
+$console = 'series-s'; $textures = ''
+switch ($picture) {
+    'x1440' { $console = 'series-x'; $output = Get-Output 1440 }
+    's1440' { $output = Get-Output 1440 }
+    's1080' { $output = Get-Output 1080 }
+    'low8'  { $output = Get-Output 1080; $textures = '1 level down' }
+}
+if ($opt.uhd -eq 'on') {
+    $output = '3840x2160'
+    if ($gb -lt 12) {
+        $a = Show-Box "4K output needs more video memory than your card's $gb GB has to spare. It may stutter or crash.`n`nStart anyway?" 'YesNo' 'Warning'
+        if ($a -ne 'Yes') { exit 0 }
+    }
+}
+$resFile = Join-Path $here 'resolution.txt'   # a WxH in it overrides the output size
+if (Test-Path -LiteralPath $resFile) { $r = (Get-Content -LiteralPath $resFile -Raw).Trim(); if ($r -match '^\d+x\d+$') { $output = $r } }
+$render = $opt.render
+if ($render -eq 'auto') { $render = $autoRender; if ($picture -eq 'low8') { $render = 'performance' } }
+$scale = @{ quality = '0.67'; balanced = '0.58'; performance = '0.5' }[$render]
+
+# 8. The game: asked once with a file picker, remembered in game-path.txt.
+function Find-Game($path) {
+    if (-not $path) { return $null }
+    $path = ($path -replace '[\r\n"]', '').Trim()
+    if (Test-Path -LiteralPath $path -PathType Leaf) { return $path }
+    if (Test-Path -LiteralPath $path -PathType Container) {
+        $found = Get-ChildItem -LiteralPath $path -Filter 'game_scarlett_master.exe' -Recurse -Depth 3 -ErrorAction SilentlyContinue | Select-Object -First 1
+        if ($found) { return $found.FullName }
+    }
+    return $null
+}
+$pathFile = Join-Path $here 'game-path.txt'
+$title = $null
+if (Test-Path -LiteralPath $pathFile) { $title = Find-Game (Get-Content -LiteralPath $pathFile -Raw) }
+if (-not $title -and $DryRun) { $title = '(the game)' }
+if (-not $title) {
+    Show-Box "Next, pick your game: the file game_scarlett_master.exe in your game folder." | Out-Null
+    $pick = New-Object System.Windows.Forms.OpenFileDialog
+    $pick.Title = 'Pick game_scarlett_master.exe'
+    $pick.Filter = 'The game (game_scarlett_master.exe)|game_scarlett_master.exe|All programs (*.exe)|*.exe'
+    if ($pick.ShowDialog() -ne 'OK') { exit 1 }
+    $title = $pick.FileName
+    Set-Content -LiteralPath $pathFile -Value $title -Encoding utf8
+}
+
+# 9. Settings. The tuned ones are the same as on the tested RX 7900 XT; the card-specific ones follow the card.
+Get-ChildItem env:LARP_* | ForEach-Object { Remove-Item "env:$($_.Name)" }
+$env:LARP_CACHE_DIR = $cache
+$env:LARP_DATA_DIR = $data
+$env:LARP_FSR_PATH = Join-Path $bin 'fsr'
+$env:LARP_SHADER_REPLACE = Join-Path $bin 'shader-replace'
+$env:LARP_RESOLUTION = $output
+$env:LARP_UPSCALER_SCALE = $scale
+if ($textures) { $env:LARP_TEXTURE_DETAIL = $textures }
+$env:LARP_DISPLAY_MODE = if ($opt.windowed -eq 'on') { 'windowed' } else { 'borderless' }
+$env:LARP_FRAME_RATE = if ($opt.unlock -eq 'on') { '240' } else { '60' }
+if ($opt.framegen -eq 'on') { $env:LARP_FRAME_GENERATION = '2x'; $env:LARP_FG_ASYNC = '1' } else { $env:LARP_FRAME_GENERATION = 'off' }
+if ($opt.panel -eq 'on') { $env:LARP_PERF_OVERLAY = '1' }
+if ($opt.hdr -eq 'on') { $env:LARP_HDR = '1' }   # HDR10 when Windows HDR is on; SDR otherwise
+$env:LARP_PROMPTS = 'xbox'
+$env:LARP_EVEN_PACING = '1'
+$env:LARP_DEFER_LISTS = '1'
+$env:LARP_OBJ_DIRTY = '1'
+$env:LARP_SHADER_OPT = '11391'
+$env:LARP_LOOP_FOLD = 'lights,60aa3af524b8e3d4,39f0e9aeb156a61c,8cb27ccf2d50c606,02384a60fda6f2d0,4cde906781d9b043,c5d4ff74b695d1f2,d4f7cbbbf181e452,6697dff15287e544,5cf00dc39042edaf,0a5ecfee6b79e13b,17af15c4015cb4b6,55679a0547649d0b,71883e40620a567a,48e74d16cbfa45e3,e719b4c6e4da60b5,5ad3a82b1c3cc63a,15c34c906ac8b908,1cd9bc634417a981,1702071f810bed34,a9a0b814cd938ec0,321d411b20a35ef9,910b4be059bfb28f,adc5c689b0552cc2'
+$env:LARP_PRELOAD_THREADS = if ($threads -ge 12) { 'max' } else { 'medium' }
+$env:LARP_HEAP_DIRECT = '1'
+$env:LARP_HEAP_ONE_AT_A_TIME = '1'
+$env:LARP_APU_THREAD = '1'
+$env:LARP_COPY_ON_GRAPHICS = '1'
+$env:LARP_OPT_SKIP_UNTOUCHED_LISTS = '0'
+$env:LARP_TABLE_LOCKS = 'global'
+if ($maker -eq 'AMD') {
+    # Wave-size tuning: AMD only (NVIDIA and Intel run 32-lane waves only).
+    $env:LARP_MESH_WAVE32 = '1'
+    $env:LARP_WAVE64_STUCK = '1'
+    $env:LARP_WAVE64_HASHES = '0a5ecfee6b79e13b'
+}
+if ($family -eq 'RDNA 3') {
+    # RX 7000 GPU-hang workaround (see RDNA3-larp-crash-leave-out-guide.md). Not needed on other cards.
+    $env:LARP_LEAVE_OUT = '38d7a05a71b688dd,ba8d52f4ea1a1bac,04b9be3756e8f41c,38ad582f523fd7cf,b09233175cb86373,4e12d1e7c112dfc2'
+}
+# Crash data costs about 4 fps; on only when asked for it (a file named crash-data.txt turns it on).
+if (Test-Path -LiteralPath (Join-Path $here 'crash-data.txt')) { $env:LARP_D3D12_DRED = '1' }
+
+# Starting game options (only if there are none yet; F10 in game changes them).
+$ini = Join-Path $data '7952987A\settings.ini'
+if (-not (Test-Path -LiteralPath $ini)) {
+    New-Item -ItemType Directory -Force (Split-Path -Parent $ini) | Out-Null
+    @('[picture]', 'antilag2 = off', 'first_person = off', '[untested]', 'desired_fps = 60', 'rt_dynamic_shadows = on') | Set-Content -LiteralPath $ini -Encoding ascii
+}
+
+$summary = "card $name ($gb GB), picture $picture ($console, output $output, render $render $scale$(if ($textures) { ", textures $textures" })), frame generation $($opt.framegen), fps $(if ($opt.unlock -eq 'on') { 'unlocked' } else { '60' }), hdr $($opt.hdr)"
+$argsList = @('run', "`"$title`"", '--execute', '--console', $console, '--', '-skipToIIS')
+if ($DryRun) {
+    Write-Host "would start: $summary"
+    Get-ChildItem env:LARP_* | Sort-Object Name | ForEach-Object { Write-Host ("  {0} = {1}" -f $_.Name, $_.Value) }
+    Write-Host "  larp.exe $($argsList -join ' ')"
+    exit 0
+}
+
+# 10. First start: say it takes a while.
+if (-not (Get-ChildItem -LiteralPath $cache -Recurse -File -ErrorAction SilentlyContinue | Select-Object -First 1)) {
+    Show-Box "First start: the game's shaders are built now. This takes about 15-25 minutes and the game is very slow or looks stuck meanwhile.`n`nDon't close it. Later starts are quick." | Out-Null
+}
+
+# 11. Play.
+$log = Join-Path $logs 'play.log'
+if (Test-Path -LiteralPath $log) {
+    Move-Item -LiteralPath $log -Destination (Join-Path $logs ('play-' + (Get-Item -LiteralPath $log).LastWriteTime.ToString('yyyy-MM-dd_HHmm') + '.log')) -Force
+}
+Set-Location $here
+Write-Host "Ryuki V1 is running. Keep this window open; it closes by itself."
+Write-Host $summary
+Write-Host "Game: $title"
+$p = Start-Process -FilePath $exe -ArgumentList $argsList -NoNewWindow -PassThru `
+    -RedirectStandardOutput $log -RedirectStandardError "$log.err"
+$null = $p.Handle
+$p.WaitForExit()
+Add-Content -LiteralPath $log -Value "launcher: $summary"
+Get-Content "$log.err" | Add-Content $log
+Remove-Item -LiteralPath "$log.err"
+$code = $p.ExitCode
+if ($code -eq 0) { exit 0 }
+
+# 12. Something went wrong: zip the logs to the Desktop and say what happened.
+$stamp = Get-Date -Format 'yyyy-MM-dd_HHmm'
+$zip = Join-Path ([Environment]::GetFolderPath('Desktop')) "Ryuki-logs-$stamp.zip"
+$files = @($log) + @(Get-ChildItem -LiteralPath $data -Filter 'crashes.log' -Recurse -ErrorAction SilentlyContinue | ForEach-Object FullName)
+try { Compress-Archive -LiteralPath $files -DestinationPath $zip -Force } catch { $zip = $log }
+$why = (Get-Content -LiteralPath $log -Tail 40 | Where-Object { $_ -match '^(Error|Caused by|\s{4}\S)' }) -join "`n"
+if ($code -eq -2005270523) {
+    $text = "The graphics card got stuck and Windows reset it."
+    if ($family -eq 'RDNA 3') { $text += ' (a known RX 7000 problem)' }
+} elseif ($why -match 'Access is denied|cannot find|not found') {
+    Remove-Item -LiteralPath $pathFile -ErrorAction SilentlyContinue
+    $text = "larp couldn't open the game.`n$why`n`nStart PLAY.cmd again and pick the file game_scarlett_master.exe."
+} else {
+    $text = "The game stopped with code $code.`n$why"
+}
+Show-Box "$text`n`nPlease send this file to us:`n$zip" 'OK' 'Warning' | Out-Null
+exit 1

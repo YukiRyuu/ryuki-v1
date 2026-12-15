@@ -1,0 +1,58 @@
+RYUKI V1 - HOW TO PLAY (version of 16 December 2026)
+=========================================================
+
+You need: Windows 10 or 11, a graphics card with 8 GB of video memory or more (AMD or NVIDIA),
+and your own copy of the game (the folder with game_scarlett_master.exe).
+It's tuned and tested on an AMD RX 7900 XT. Other cards should work: the launcher picks
+settings for your card, but you're among the first to try them, so please tell us how it goes.
+
+1. Unzip
+   Right-click the zip > Extract All... and pick a normal folder, for example D:\Games\Ryuki.
+   (Not "Program Files". Don't start it from inside the zip.)
+   Updating from the 14 December version? Copy your old Larp\data folder (your saves) into
+   the new Larp folder. The first start is long again: the graphics are built anew.
+
+2. Start
+   Double-click PLAY.cmd.
+   If Windows says "Windows protected your PC": click "More info", then "Run anyway".
+
+3. Pick your options
+   A small window shows your card and its options. "Auto" picks for your card; just click Play.
+   Your choices are remembered for next time; the window comes up at every start, so you can
+   change them whenever you like.
+
+   Picture:
+     Series X, 1440p   best picture; needs 16 GB of video memory or more
+     Series S, 1440p   lighter textures and effects; 10-12 GB cards
+     Series S, 1080p   faster; for weaker cards
+     8 GB card         Series S, 1080p, smaller render size and textures. Experimental:
+                       some textures are missing or wrong, and it may stutter.
+   Render size: how big the picture is drawn before FSR enlarges it. Smaller is faster and softer.
+   Frame generation: shows about twice as many pictures. Keep it on unless it bothers you.
+   Unlock fps above 60: experimental. The game itself runs faster than on a console.
+   4K output: the picture is made at 3840 x 2160 (for 4K screens). About a quarter fewer
+   frames than 1440p; needs 12 GB+ of video memory.
+   HDR: for HDR screens. Turn on "Use HDR" in Windows (Settings > System > Display) first;
+   without it the game shows in normal colours.
+
+4. Pick the game (first time only)
+   A window opens: go to your game folder and pick game_scarlett_master.exe.
+
+5. Wait (first time only)
+   The first start takes about 15-25 minutes and the game is very slow or looks stuck.
+   That's normal: it's getting the graphics ready. Don't close it. Later starts are quick.
+
+6. Play
+   Keep the black window open while you play; it closes by itself.
+   In game: F9 shows or hides the fps panel, F10 opens the settings menu.
+
+If something goes wrong
+   A message tells you what happened, and a file named Ryuki-logs-....zip appears on
+   your Desktop. Send that file to us, with your card's name.
+
+If a message says something is missing from Microsoft, click Yes, install it, and start
+PLAY.cmd again.
+
+Your saves are in the Larp\data folder. Keep it when you update to a newer version.
+
+More details (for technical people): README.md (on the GitHub page)

@@ -1,0 +1,127 @@
+# Ryuki V1
+
+A build of **larp**, a compatibility layer that runs an Xbox Series title on Windows from files you supply, tuned and tested on an **AMD RX 7900 XT (RDNA 3)**. It's the build we play: sessions of 10+ hours without a crash.
+
+**This repository contains no game files, code or assets.** You need your own copy of the game (the folder with `game_scarlett_master.exe`). It is not affiliated with or endorsed by the game's developer or publisher.
+
+Ryuki V1 stands on the work of the larp community and many upstream projects: see [Credits](#credits) and [CREDITS.md](CREDITS.md).
+
+---
+
+## Just want to play? (no building)
+
+1. Go to **[Releases](../../releases)** and download the latest `Ryuki-V1-....zip`.
+2. Right-click it, **Extract All…**, and pick a normal folder, for example `D:\Games\Ryuki`. Don't use Program Files, and don't start it from inside the zip.
+3. Double-click **`PLAY.cmd`**. If Windows says "Windows protected your PC", click **More info**, then **Run anyway**.
+4. A small window shows your card and its options. **Auto** picks settings for your card, so you can just click **Play**.
+5. The first time, pick your game: the file `game_scarlett_master.exe` in your game folder.
+6. **The first start takes about 15–25 minutes**, and the game looks stuck or very slow while it prepares the graphics. Don't close it. Later starts are quick.
+7. Keep the black window open while you play. In game, **F9** shows or hides the fps panel and **F10** opens the settings.
+
+You need Windows 10 or 11 and a graphics card with 8 GB of video memory or more (AMD or NVIDIA). If a message says something from Microsoft is missing (the Visual C++ runtime), click **Yes**, install it, and start `PLAY.cmd` again.
+
+Your saves are in the `Larp\data` folder. Keep that folder when you update to a newer version.
+
+If it crashes, a `Ryuki-logs-....zip` appears on your Desktop. Send it to us with your card's name.
+
+### Options in the window
+
+| Option | What it does |
+|---|---|
+| Picture: Series X, 1440p | Best picture. Needs 16 GB of video memory or more |
+| Picture: Series S, 1440p | Lighter textures and effects, for 10–12 GB cards |
+| Picture: Series S, 1080p | Faster, for weaker cards |
+| Picture: 8 GB card | Experimental: some textures are missing or wrong, and it may stutter |
+| Render size | How big the picture is drawn before FSR enlarges it. Smaller is faster and softer |
+| Frame generation | Shows about twice as many pictures. Keep it on unless it bothers you |
+| Unlock fps above 60 | Experimental. The game itself runs faster than on a console |
+| 4K output | 3840 x 2160 output for 4K screens, about a quarter fewer frames than 1440p. Needs 12 GB+ |
+| HDR | For HDR screens. Turn on **Use HDR** in Windows display settings first |
+
+Your choices are remembered in `Larp\options.txt`.
+
+---
+
+## Performance on our PC
+
+RX 7900 XT 20 GB, Ryzen 7 7800X3D, 32 GB RAM, 2560x1440 monitor. Real frames; frame generation doubles what you see.
+
+| Setup | Real fps | Shown fps | Draws/frame | Video memory |
+|---|---|---|---|---|
+| Series X, 1440p, render 67%, normal play (60 cap) | 52 (slowest 1%: ~41) | 104 | ~5,500 | 13.4 GB |
+| Series X, 1440p, benchmark route (uncapped) | 62 | 124 | ~5,000 | 13.4 GB |
+| Series X, 4K output (render 2560x1440) | 40 | 78 | ~5,200 | 14.8 GB |
+| Series S, 1440p (uncapped) | 65 | 130 | ~3,500 | 8.8 GB |
+| Series S, 1080p (uncapped) | 78 | 155 | ~4,300 | 9.3 GB |
+
+The graphics card is the limit (98–100% busy).
+
+---
+
+## What the launcher does for other cards
+
+`launcher/play-ryuki-v1.ps1` reads your card's name and video memory, your screen size and CPU threads, then:
+
+- **Picture "Auto"**: Series X at 1440p from 15 GB of video memory, Series S at 1440p for 10–15 GB, Series S at 1080p for weaker cards, and the 8 GB mode below 10 GB.
+- **Render size "Auto"**: 67% on high-end cards, 58% on mid-range, 50% on others.
+- **Left-out shaders** (`LARP_LEAVE_OUT`): only on RX 7000 (RDNA 3) cards, where those shaders hang the driver. See [docs/rdna3-crash-leave-out-guide.md](docs/rdna3-crash-leave-out-guide.md).
+- **Wave-size tuning** (`LARP_MESH_WAVE32`, `LARP_WAVE64_*`): AMD only.
+- Upscaling and frame generation use AMD FSR, which also works on NVIDIA cards.
+
+`play-ryuki-v1.ps1 -DryRun` prints the settings it would use without starting the game.
+
+---
+
+## Build it yourself
+
+You need, on Windows 10/11 x64:
+
+1. **Rust** via [rustup](https://rustup.rs). The version is pinned in `rust-toolchain.toml`; rustup fetches it.
+2. **Visual Studio 2022 Build Tools** with "Desktop development with C++".
+3. **Windows 10/11 SDK**, which brings `dxc.exe` for the replacement shaders. Or set the `DXC` environment variable to a `dxc.exe`.
+
+```powershell
+git clone <this repository>
+cd ryuki-v1
+cargo build --release -p larp
+```
+
+The first build takes about 5–10 minutes. To play your own build, take a release zip and replace:
+
+- `Larp\bin\larp.exe` with `target\release\larp.exe`
+- `Larp\bin\shader-replace\` with `target\shader-replace\`
+
+The `bin\fsr` (AMD FidelityFX) and `bin\D3D12` (Microsoft D3D12 Agility SDK) files aren't built from source; keep the ones in the release zip.
+
+### Repository layout
+
+| Path | What's there |
+|---|---|
+| `apps/larp` | The program itself |
+| `crates/` | larp's parts: loader, system emulation, graphics, shader translator, file formats |
+| `shaders/replace` | Hand-written replacement shaders, compiled at build time |
+| `launcher/` | The launcher, `PLAY.cmd` and the player guide that go in the release zip |
+| `docs/` | Settings reference (`environment-variables.md`), controls, troubleshooting, RDNA 3 crash guide |
+| `locales/` | Translations of larp's messages |
+
+---
+
+## Credits
+
+Ryuki V1 is mostly other people's work, put together, tuned and tested on RDNA 3. All of it is GPL-3.0-or-later (see [LICENSE](LICENSE)). The full list of upstream projects and every contributor is in **[CREDITS.md](CREDITS.md)**.
+
+- **larp** (CNF, gamingwithhomie's community fork) and all its contributors, for the emulator itself, built on **VIctory** by Marvisak, **Darner** and **XCL**.
+- **LarpCity**, for the base (`amd-test` branch at `0b5e87d`) and #5515 (exact normalized-code conversion).
+- **golden-hour by SenorFinn**, for denormal floats flushed to zero as on the console.
+- **V6.5 by a fellow tester**, for the long-session crash fixes (geometry-copy race, descriptor-slot race), leaner mesh output, the exact shader setting 13439, and the sky, water and cloud fixes.
+- **jaxe** (JaxeMaster/Jaxe, MrEikka/jaxe), for loop folding in heavy shaders, the streaming-read fix, the RDNA 3 repeated-test fold and the title-barrier fix.
+- **Sousa** (SousaTrashBin/larp), for mesh shaders in waves of 32.
+- **iceboerg00/larp-amd** and its users, for the first RDNA 3 hang reports and leave-out fixes.
+- The **RX 7900 owners** who mapped the same GPU hang in LarpCity issue 4879 and jaxe issue 3.
+- **AMD FidelityFX SDK** (FSR upscaling and frame generation) and the **Microsoft D3D12 Agility SDK**.
+
+**Our own part:** choosing and porting these changes; frame generation beside the next frame (`LARP_FG_ASYNC`); HDR with frame generation (the HUD layer kept out of generated frames); heaps made one at a time against long freezes; audio decoding on its own thread; the hitch recorder; shader settings chosen with AMD's shader analyzer (plain multiply, loop folding for 23 heavy shaders); the per-card launcher; and the RDNA 3 GPU-hang hunt that found the left-out mesh shaders. Every setting was tested with A/B runs on our card.
+
+## License
+
+GPL-3.0-or-later. See [LICENSE](LICENSE). AMD FidelityFX and Microsoft D3D12 Agility SDK files in the release zip come with their own licenses beside them.
