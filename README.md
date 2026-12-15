@@ -56,6 +56,12 @@ RX 7900 XT 20 GB, Ryzen 7 7800X3D, 32 GB RAM, 2560x1440 monitor. Real frames; fr
 
 The graphics card is the limit (98–100% busy).
 
+![Ryuki V1 benchmark at 1440p: 62 real fps, 124 shown, by zone](docs/images/ryuki-v1-1440p.png)
+
+![Ryuki V1 at 4K output: 40 real fps, 78 shown](docs/images/ryuki-v1-4k.png)
+
+![Progress from LarpCity 1.3.1 (35.6 fps) to Ryuki V1 (56.1 fps) in a busy city scene](docs/images/ryuki-v1-progress.png)
+
 ---
 
 ## What the launcher does for other cards
