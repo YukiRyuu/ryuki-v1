@@ -118,6 +118,8 @@ Ryuki V1 is mostly other people's work, put together, tuned and tested on RDNA 3
 - **Sousa** (SousaTrashBin/larp), for mesh shaders in waves of 32.
 - **iceboerg00/larp-amd** and its users, for the first RDNA 3 hang reports and leave-out fixes.
 - The **RX 7900 owners** who mapped the same GPU hang in LarpCity issue 4879 and jaxe issue 3.
+- **cuddlyblanket** ([larp-frontier](https://git.gtahub.st/cuddlyblanket/larp-frontier), [larp-universalbenchmark](https://git.gtahub.st/cuddlyblanket/larp-universalbenchmark)), for the route benchmark every number above was measured with, and the shader research notes we used to pick shader settings.
+- **letilav0** ([VISE](https://github.com/letilav0/VISE), VI Script Extender), which runs that benchmark route in the game.
 - **AMD FidelityFX SDK** (FSR upscaling and frame generation) and the **Microsoft D3D12 Agility SDK**.
 
 **Our own part:** choosing and porting these changes; frame generation beside the next frame (`LARP_FG_ASYNC`); HDR with frame generation (the HUD layer kept out of generated frames); heaps made one at a time against long freezes; audio decoding on its own thread; the hitch recorder; shader settings chosen with AMD's shader analyzer (plain multiply, loop folding for 23 heavy shaders); the per-card launcher; and the RDNA 3 GPU-hang hunt that found the left-out mesh shaders. Every setting was tested with A/B runs on our card.
