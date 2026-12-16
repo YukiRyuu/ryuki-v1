@@ -210,8 +210,17 @@ fn auto_stream_budget(asked: u64, process_budget: u64, physical: u64) -> u64 {
 /// multiple of 64 KiB, as the title counts its use (a small page is
 /// refused where the use equals the budget). Only lower: one at or above
 /// the title's leaves the title's.
+///
+/// The auto budget (none asked for) lowers the categories only: the pool's
+/// own budget stays the title's, so the fit thins the lowest priority
+/// owners while a hand-out past the lowered pool is not refused (that
+/// refusal left road textures and markings missing on 8 GB cards; tester
+/// time2carry, 2026-12-16, RTX 5060 Ti 8 GB). `LARP_STREAM_POOL=lower`
+/// lowers the pool's too, as before.
 fn lower_budget() {
     let asked = ASKED.load(Relaxed) & !0xFFFF;
+    let auto = asked == 0;
+    let keep_pool = auto && std::env::var("LARP_STREAM_POOL").map_or(true, |v| v.trim() != "lower");
     let source = if asked != 0 { "--stream-budget" } else { "auto for this card's memory" };
     let physical = crate::host::host().map_or(0, |h| h.adapter_memory());
     let process = crate::cardmem::figures().map_or(0, |f| f.budget);
@@ -243,9 +252,20 @@ fn lower_budget() {
             at.write_volatile(c[1]);
         }
     }
+    let mb = |i: usize| categories.iter().map(|c| format!("{:.1}", c[i] as f64 / 1048576.0)).collect::<Vec<_>>().join(", ");
+    if keep_pool {
+        tracing::info!(
+            "streamed memory: the title's pool budget stays {} MB; category target {} MB ({}), its category budgets from {} MB to {} MB (LARP_STREAM_POOL=lower lowers the pool's too)",
+            own >> 20,
+            asked >> 20,
+            source,
+            mb(0),
+            mb(1)
+        );
+        return;
+    }
     // SAFETY: the title's pool budget, as above.
     unsafe { (t.budget as *mut u64).write_volatile(asked) };
-    let mb = |i: usize| categories.iter().map(|c| format!("{:.1}", c[i] as f64 / 1048576.0)).collect::<Vec<_>>().join(", ");
     tracing::info!(
         "streamed memory: the title's pool budget lowered from {} MB to {} MB ({}), its category budgets from {} MB to {} MB",
         own >> 20,
