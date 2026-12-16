@@ -82,23 +82,27 @@ $family = switch -Regex ($name) {
     'RX 6\d{3}' { 'RDNA 2'; break }
     default     { '' }
 }
-# Rough power, for the render size: high (7900, 9070 XT, RTX 4080/4090/5080/5090, 4070 Ti Super), mid, low.
+# Rough power, for the output and render size only (never the picture): high, mid, low.
+# Testers 2026-12-16: RX 9060 XT 38 fps at 1712x960, RX 6750 XT 31 at 1488x832 (mid); RTX 3060 23 at 960x544 (low).
 $tier = switch -Regex ($name) {
-    '7900|9070 XT|RTX 4080|RTX 4090|RTX 5080|RTX 5090|4070 Ti SUPER' { 'high'; break }
-    '7800|9070|6950|6900|6800|RTX 4070|RTX 5070|RTX 3080|RTX 3090'  { 'mid'; break }
-    default                                                         { 'low' }
+    '7900|9070 XT|RTX 4080|RTX 4090|RTX 5080|RTX 5090|4070 Ti SUPER'                          { 'high'; break }
+    '7800|9070|9060 XT|7700|6950|6900|6800|6750|6700|RTX 4070|RTX 5070|RTX 3080|RTX 3090|RTX 4060 Ti|RTX 5060 Ti|RTX 3070|B580|A770' { 'mid'; break }
+    default                                                                                    { 'low' }
 }
 
-# 5. What "Auto" picks for this card.
-#    Series X needs about 13.5 GB of video memory at 1440p, Series S about 9 GB.
-$autoPicture = 'x1440'
+# 5. What "Auto" picks for this card. Video memory alone decides what the picture gives up (Series S, smaller
+#    textures): testers used 10-11 GB with Series X (RX 6750 XT 12 GB went past its budget at peaks), 7.2 GB with
+#    Series S, and both 8 GB cards were at their limit even with the 8 GB setting. The card's speed decides only the
+#    output size (1080p on slow cards) and the render size.
 if ($gb -lt 10) { $autoPicture = 'low8' }
-elseif ($tier -eq 'low') { $autoPicture = 's1080' }
-elseif ($gb -lt 15) { $autoPicture = 's1440' }
+else {
+    $autoPicture = $(if ($gb -lt 15) { 's' } else { 'x' }) + $(if ($tier -eq 'low') { '1080' } else { '1440' })
+}
 $autoRender = @{ high = 'quality'; mid = 'balanced'; low = 'performance' }[$tier]
 $pictureNames = [ordered]@{
     'auto'  = 'Auto: picked for my card (recommended)'
     'x1440' = 'Series X, 1440p: best picture (16 GB+ video memory)'
+    'x1080' = 'Series X, 1080p: best picture, faster (16 GB+)'
     's1440' = 'Series S, 1440p: lighter textures and effects (10 GB+)'
     's1080' = 'Series S, 1080p: faster (10 GB+)'
     'low8'  = '8 GB card (experimental): Series S, 1080p, smaller render size and textures'
@@ -223,7 +227,7 @@ if (-not $NoWindow) {
 # 7. What the choices mean.
 $picture = $opt.picture
 if ($picture -eq 'auto') { $picture = $autoPicture }
-if ($picture -eq 'x1440' -and $gb -lt 13) {
+if ($picture -like 'x*' -and $gb -lt 13) {
     $a = Show-Box "Series X needs about 13.5 GB of video memory at 1440p; your card has $gb GB. It may stutter or crash.`n`nStart anyway?" 'YesNo' 'Warning'
     if ($a -ne 'Yes') { exit 0 }
 }
@@ -235,6 +239,7 @@ function Get-Output([int]$want) {
 $console = 'series-s'; $textures = ''
 switch ($picture) {
     'x1440' { $console = 'series-x'; $output = Get-Output 1440 }
+    'x1080' { $console = 'series-x'; $output = Get-Output 1080 }
     's1440' { $output = Get-Output 1440 }
     's1080' { $output = Get-Output 1080 }
     'low8'  { $output = Get-Output 1080; $textures = '1 level down' }
@@ -249,7 +254,12 @@ if ($opt.uhd -eq 'on') {
 $resFile = Join-Path $here 'resolution.txt'   # a WxH in it overrides the output size
 if (Test-Path -LiteralPath $resFile) { $r = (Get-Content -LiteralPath $resFile -Raw).Trim(); if ($r -match '^\d+x\d+$') { $output = $r } }
 $render = $opt.render
-if ($render -eq 'auto') { $render = $autoRender; if ($picture -eq 'low8') { $render = 'performance' } }
+if ($render -eq 'auto') {
+    $render = $autoRender
+    if ($picture -eq 'low8') { $render = 'performance' }
+    # A mid card on a 1080p output: 67% (1286x724), fewer pixels than its 58% at 1440p (1488x832).
+    elseif ($tier -eq 'mid' -and $output -eq '1920x1080') { $render = 'quality' }
+}
 $scale = @{ quality = '0.67'; balanced = '0.58'; performance = '0.5' }[$render]
 
 # 8. The game: asked once with a file picker, remembered in game-path.txt.
@@ -288,7 +298,20 @@ $env:LARP_UPSCALER_SCALE = $scale
 if ($textures) { $env:LARP_TEXTURE_DETAIL = $textures }
 $env:LARP_DISPLAY_MODE = if ($opt.windowed -eq 'on') { 'windowed' } else { 'borderless' }
 $env:LARP_FRAME_RATE = if ($opt.unlock -eq 'on') { '240' } else { '60' }
-if ($opt.framegen -eq 'on') { $env:LARP_FRAME_GENERATION = '2x'; $env:LARP_FG_ASYNC = '1' } else { $env:LARP_FRAME_GENERATION = 'off' }
+# NVIDIA: DLSS frame generation through NVIDIA Streamline (bin\streamline), where the files are there.
+# The layer's own DLSS frame generation was refused by the driver on an RTX 5090 (2026-12-16, InvalidParameter).
+# Streamline owns the swap chain and paces the frames itself, so frame generation's own queues stay off.
+$streamline = Join-Path $bin 'streamline'
+$useStreamline = ($maker -eq 'NVIDIA') -and (Test-Path -LiteralPath (Join-Path $streamline 'sl.interposer.dll'))
+if ($opt.framegen -eq 'on') {
+    $env:LARP_FRAME_GENERATION = '2x'
+    if ($useStreamline) {
+        $env:LARP_FG_BACKEND = 'streamline'
+        $env:LARP_STREAMLINE_DIR = $streamline
+    } else {
+        $env:LARP_FG_ASYNC = '1'
+    }
+} else { $env:LARP_FRAME_GENERATION = 'off' }
 if ($opt.panel -eq 'on') { $env:LARP_PERF_OVERLAY = '1' }
 if ($opt.hdr -eq 'on') { $env:LARP_HDR = '1' }   # HDR10 when Windows HDR is on; SDR otherwise
 $env:LARP_PROMPTS = 'xbox'
