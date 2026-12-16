@@ -310,8 +310,8 @@ if ($maker -eq 'AMD') {
     $env:LARP_WAVE64_STUCK = '1'
     $env:LARP_WAVE64_HASHES = '0a5ecfee6b79e13b'
 }
-if ($family -eq 'RDNA 3') {
-    # RX 7000 GPU-hang workaround (see RDNA3-larp-crash-leave-out-guide.md). Not needed on other cards.
+if ($family -eq 'RDNA 3' -or $family -eq 'RDNA 2') {
+    # RX 7000 and RX 6000 GPU-hang workaround (see RDNA3-larp-crash-leave-out-guide.md; RX 6800 XT hung at the first world load 2026-12-16 with three of these in flight). Not needed on other cards.
     $env:LARP_LEAVE_OUT = '38d7a05a71b688dd,ba8d52f4ea1a1bac,04b9be3756e8f41c,38ad582f523fd7cf,b09233175cb86373,4e12d1e7c112dfc2'
 }
 # Crash data costs about 4 fps; on only when asked for it (a file named crash-data.txt turns it on).
@@ -365,7 +365,7 @@ try { Compress-Archive -LiteralPath $files -DestinationPath $zip -Force } catch 
 $why = (Get-Content -LiteralPath $log -Tail 40 | Where-Object { $_ -match '^(Error|Caused by|\s{4}\S)' }) -join "`n"
 if ($code -eq -2005270523) {
     $text = "The graphics card got stuck and Windows reset it."
-    if ($family -eq 'RDNA 3') { $text += ' (a known RX 7000 problem)' }
+    if ($family -eq 'RDNA 3' -or $family -eq 'RDNA 2') { $text += ' (a known RX 7000 / RX 6000 problem)' }
 } elseif ($why -match 'Access is denied|cannot find|not found') {
     Remove-Item -LiteralPath $pathFile -ErrorAction SilentlyContinue
     $text = "larp couldn't open the game.`n$why`n`nStart PLAY.cmd again and pick the file game_scarlett_master.exe."
