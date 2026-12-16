@@ -133,13 +133,52 @@ fn last_error() -> HRESULT {
     (0x8007_0000 | (code & 0xffff)) as i32
 }
 
-// shortcut: screenshots fail as if capture were unavailable. Taking one needs
-// a hook in the GPU side: the last presented frame read back as BGRA8 (size,
-// row pitch, bytes) on request, e.g. `larp_gpu::last_frame() ->
-// Option<Frame>`, copied from the back buffer after `PresentX`.
-extern "system" fn take_screenshot(_: This, _user: *const c_void, _result: *mut c_void) -> HRESULT {
-    tracing::debug!("screenshot: not taken");
-    NOT_SUPPORTED
+/// `XAppCaptureTakeScreenshotResult`: the picture's local id and the
+/// formats it is kept in (`XAppCaptureScreenshotFormatFlag`, a 32-bit enum).
+#[repr(C)]
+struct ScreenshotResult {
+    local_id: [u8; 250],
+    formats: u32,
+}
+const _: () = assert!(std::mem::size_of::<ScreenshotResult>() == 256);
+/// `XAppCaptureScreenshotFormatFlag::SDR`.
+const SDR: u32 = 1;
+
+/// Where photos go: `LARP_SCREENSHOTS_DIR`, else the user's Pictures folder
+/// (`GTA VI Photos` in it), else `screenshots` beside larp.exe.
+fn screenshot_dir() -> std::path::PathBuf {
+    if let Some(dir) = std::env::var_os("LARP_SCREENSHOTS_DIR").filter(|v| !v.is_empty()) {
+        return dir.into();
+    }
+    if let Some(home) = std::env::var_os("USERPROFILE").filter(|v| !v.is_empty()) {
+        return std::path::Path::new(&home).join("Pictures").join("GTA VI Photos");
+    }
+    std::env::current_exe()
+        .ok()
+        .and_then(|exe| exe.parent().map(|dir| dir.join("screenshots")))
+        .unwrap_or_else(|| "screenshots".into())
+}
+
+/// A photo (the phone camera, Photo Studio): the next presented frame is
+/// saved as a PNG ([`larp_gpu::screenshot`]); its file name is the local id.
+extern "system" fn take_screenshot(_: This, _user: *const c_void, result: *mut c_void) -> HRESULT {
+    use std::sync::atomic::{AtomicU32, Ordering};
+    if result.is_null() {
+        return super::xasync::E_INVALIDARG;
+    }
+    static COUNT: AtomicU32 = AtomicU32::new(0);
+    let seconds = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs());
+    let name = format!("photo-{seconds}-{}.png", COUNT.fetch_add(1, Ordering::Relaxed));
+    larp_gpu::screenshot::request(screenshot_dir().join(&name));
+    let mut out = ScreenshotResult { local_id: [0; 250], formats: SDR };
+    let id = name.as_bytes();
+    let n = id.len().min(out.local_id.len() - 1);
+    out.local_id[..n].copy_from_slice(&id[..n]);
+    // SAFETY: the title's result struct (`XAppCaptureTakeScreenshotResult`).
+    unsafe { result.cast::<ScreenshotResult>().write_unaligned(out) };
+    0
 }
 
 static HDR_VTABLE: Methods<5> = Methods([

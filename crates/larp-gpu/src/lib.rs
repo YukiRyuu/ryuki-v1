@@ -62,6 +62,7 @@ mod fsrfg;
 mod mvfg;
 mod xefg;
 pub mod capture;
+pub mod screenshot;
 pub mod console;
 pub mod antilag;
 pub mod copyback;
