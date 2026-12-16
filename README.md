@@ -29,6 +29,7 @@ If it crashes, a `Ryuki-logs-....zip` appears on your Desktop. Send it to us wit
 | Option | What it does |
 |---|---|
 | Picture: Series X, 1440p | Best picture. Needs 16 GB of video memory or more |
+| Picture: Series X, 1080p | Best picture, faster. For 16 GB cards that aren't among the fastest |
 | Picture: Series S, 1440p | Lighter textures and effects, for 10–12 GB cards |
 | Picture: Series S, 1080p | Faster, for weaker cards |
 | Picture: 8 GB card | Experimental: some textures are missing or wrong, and it may stutter |
@@ -39,6 +40,8 @@ If it crashes, a `Ryuki-logs-....zip` appears on your Desktop. Send it to us wit
 | HDR | For HDR screens. Turn on **Use HDR** in Windows display settings first |
 
 Your choices are remembered in `Larp\options.txt`.
+
+In-game photos (the phone camera, Photo Studio) are saved as PNG files in `Pictures\GTA VI Photos`.
 
 ---
 
@@ -68,11 +71,11 @@ The graphics card is the limit (98–100% busy).
 
 `launcher/play-ryuki-v1.ps1` reads your card's name and video memory, your screen size and CPU threads, then:
 
-- **Picture "Auto"**: Series X at 1440p from 15 GB of video memory, Series S at 1440p for 10–15 GB, Series S at 1080p for weaker cards, and the 8 GB mode below 10 GB.
-- **Render size "Auto"**: 67% on high-end cards, 58% on mid-range, 50% on others.
+- **Picture "Auto"**: video memory alone decides what the picture gives up: Series X from 15 GB, Series S for 10–15 GB, the 8 GB mode below 10 GB. The card's speed decides only the output (1080p on weaker cards) and the render size.
+- **Render size "Auto"**: 67% on high-end cards (and mid-range cards at 1080p), 58% on mid-range, 50% on others.
 - **Left-out shaders** (`LARP_LEAVE_OUT`): only on RX 7000 (RDNA 3) cards, where those shaders hang the driver. See [docs/rdna3-crash-leave-out-guide.md](docs/rdna3-crash-leave-out-guide.md).
 - **Wave-size tuning** (`LARP_MESH_WAVE32`, `LARP_WAVE64_*`): AMD only.
-- Upscaling and frame generation use AMD FSR, which also works on NVIDIA cards.
+- Upscaling and frame generation use AMD FSR, which also works on NVIDIA cards. On NVIDIA cards, frame generation is DLSS's, through NVIDIA Streamline (`bin\streamline`).
 
 `play-ryuki-v1.ps1 -DryRun` prints the settings it would use without starting the game.
 
@@ -97,7 +100,7 @@ The first build takes about 5–10 minutes. To play your own build, take a relea
 - `Larp\bin\larp.exe` with `target\release\larp.exe`
 - `Larp\bin\shader-replace\` with `target\shader-replace\`
 
-The `bin\fsr` (AMD FidelityFX) and `bin\D3D12` (Microsoft D3D12 Agility SDK) files aren't built from source; keep the ones in the release zip.
+The `bin\fsr` (AMD FidelityFX), `bin\streamline` (NVIDIA Streamline 2.14.16) and `bin\D3D12` (Microsoft D3D12 Agility SDK) files aren't built from source; keep the ones in the release zip.
 
 ### Repository layout
 
@@ -126,10 +129,10 @@ Ryuki V1 is mostly other people's work, put together, tuned and tested on RDNA 3
 - The **RX 7900 owners** who mapped the same GPU hang in LarpCity issue 4879 and jaxe issue 3.
 - **cuddlyblanket** ([larp-frontier](https://git.gtahub.st/cuddlyblanket/larp-frontier), [larp-universalbenchmark](https://git.gtahub.st/cuddlyblanket/larp-universalbenchmark)), for the route benchmark every number above was measured with, and the shader research notes we used to pick shader settings.
 - **letilav0** ([VISE](https://github.com/letilav0/VISE), VI Script Extender), which runs that benchmark route in the game.
-- **AMD FidelityFX SDK** (FSR upscaling and frame generation) and the **Microsoft D3D12 Agility SDK**.
+- **AMD FidelityFX SDK** (FSR upscaling and frame generation), **NVIDIA Streamline** (DLSS frame generation on NVIDIA cards) and the **Microsoft D3D12 Agility SDK**.
 
 **Our own part:** choosing and porting these changes; frame generation beside the next frame (`LARP_FG_ASYNC`); HDR with frame generation (the HUD layer kept out of generated frames); heaps made one at a time against long freezes; audio decoding on its own thread; the hitch recorder; shader settings chosen with AMD's shader analyzer (plain multiply, loop folding for 23 heavy shaders); the per-card launcher; and the RDNA 3 GPU-hang hunt that found the left-out mesh shaders. Every setting was tested with A/B runs on our card.
 
 ## License
 
-GPL-3.0-or-later. See [LICENSE](LICENSE). AMD FidelityFX and Microsoft D3D12 Agility SDK files in the release zip come with their own licenses beside them.
+GPL-3.0-or-later. See [LICENSE](LICENSE). AMD FidelityFX, NVIDIA Streamline and Microsoft D3D12 Agility SDK files in the release zip come with their own licenses beside them.
