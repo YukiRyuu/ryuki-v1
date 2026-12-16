@@ -118,6 +118,11 @@ struct Api {
     /// Through Streamline (`crate::slfg`, whose frame generation needs its
     /// Reflex): the NVAPI fields are not used.
     streamline: bool,
+    /// Through Intel's XeLL (`crate::xefg`, whose frame generation needs it
+    /// on every card, with the frame numbers its presents carry): the NVAPI
+    /// fields are not used. Only frames a game tick opened are marked: XeLL
+    /// takes a frame's sleep first, and a frame no tick made has none.
+    xell: bool,
     /// The host device (it lives as long as the process), as NVAPI takes it.
     device: usize,
     set_sleep_mode: unsafe extern "C" fn(*mut c_void, *mut SleepMode) -> i32,
@@ -175,11 +180,37 @@ fn wanted_now() -> u8 {
 }
 
 fn api() -> Option<&'static Api> {
+    // XeSS frame generation's swap chain presents: XeLL takes the sleep and
+    // the markers, whatever the Reflex option says (the SDK allows no other
+    // latency reduction beside it, and generates nothing without XeLL's).
+    if crate::xefg::on() {
+        return Some(&XELL_API);
+    }
     let wanted = wanted_now();
     if GIVEN.load(Relaxed) != wanted {
         give(wanted);
     }
     if ACTIVE.load(Relaxed) { API.get()?.as_ref().ok() } else { None }
+}
+
+unsafe extern "C" fn unused_mode(_: *mut c_void, _: *mut SleepMode) -> i32 {
+    -1
+}
+unsafe extern "C" fn unused_sleep(_: *mut c_void) -> i32 {
+    -1
+}
+unsafe extern "C" fn unused_marker(_: *mut c_void, _: *mut Marker) -> i32 {
+    -1
+}
+
+/// The calls while XeSS frame generation presents ([`Api::xell`]).
+static XELL_API: Api =
+    Api { streamline: false, xell: true, device: 0, set_sleep_mode: unused_mode, sleep: unused_sleep, marker: unused_marker };
+
+/// The frame numbers are carried and marked: Reflex's mode is on with the
+/// driver, or XeSS frame generation presents.
+fn active() -> bool {
+    ACTIVE.load(Relaxed) || crate::xefg::on()
 }
 
 /// Gives the mode asked for to the driver: one thread at a time.
@@ -243,17 +274,15 @@ fn load() -> Result<Api, String> {
     use windows_sys::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryW};
     let host = crate::host::host().ok_or("no host device")?;
     if crate::slfg::reflex_ready() {
-        unsafe extern "C" fn unused_mode(_: *mut c_void, _: *mut SleepMode) -> i32 {
-            -1
-        }
-        unsafe extern "C" fn unused_sleep(_: *mut c_void) -> i32 {
-            -1
-        }
-        unsafe extern "C" fn unused_marker(_: *mut c_void, _: *mut Marker) -> i32 {
-            -1
-        }
         tracing::info!("Reflex: through Streamline (its frame generation needs Streamline's Reflex and PCL markers)");
-        return Ok(Api { streamline: true, device: 0, set_sleep_mode: unused_mode, sleep: unused_sleep, marker: unused_marker });
+        return Ok(Api {
+            streamline: true,
+            xell: false,
+            device: 0,
+            set_sleep_mode: unused_mode,
+            sleep: unused_sleep,
+            marker: unused_marker,
+        });
     }
     let name: Vec<u16> = "nvapi64.dll\0".encode_utf16().collect();
     // SAFETY: a terminated name.
@@ -293,7 +322,7 @@ fn load() -> Result<Api, String> {
     if status != 0 {
         return Err(format!("NvAPI_Initialize: status {status}"));
     }
-    Ok(Api { streamline: false, device: host.device.as_raw() as usize, set_sleep_mode, sleep, marker })
+    Ok(Api { streamline: false, xell: false, device: host.device.as_raw() as usize, set_sleep_mode, sleep, marker })
 }
 
 /// The counter the frames' numbers come from (the first is 1).
@@ -301,6 +330,16 @@ static LAST: AtomicU64 = AtomicU64::new(0);
 
 fn number() -> u64 {
     LAST.fetch_add(1, Relaxed) + 1
+}
+
+/// The number of a frame no game tick made (shown again, or presented
+/// outside a tick, as while loading): a new one, except while XeLL takes
+/// the markers (`crate::xefg`), whose sleeps must come one frame number
+/// after another (its log: "Sleep() called for frame N but expected N-1");
+/// there the last number given, which XeSS frame generation then pauses for
+/// (the same present id twice), and no marker is sent for it.
+fn own_number() -> u64 {
+    if crate::xefg::on() { LAST.load(Relaxed) } else { number() }
 }
 
 /// The frame of the tick being run (only the update thread ticks), and the
@@ -346,7 +385,15 @@ static NOT_BEGUN: AtomicU64 = AtomicU64::new(0);
 static NOT_RUN: AtomicU64 = AtomicU64::new(0);
 static REFUSED: AtomicU64 = AtomicU64::new(0);
 
-fn mark(api: &Api, frame: u64, kind: Kind) {
+/// Marks `kind` for `frame`; `ticked`: a game tick gave the frame its number
+/// (and so its sleep), which XeLL needs before any marker of a frame.
+fn mark(api: &Api, frame: u64, kind: Kind, ticked: bool) {
+    if api.xell {
+        if ticked {
+            crate::xefg::xell_marker(frame, kind as u32);
+        }
+        return;
+    }
     if api.streamline {
         if crate::slfg::pcl_marker(frame, kind as u32) != 0 {
             REFUSED.fetch_add(1, Relaxed);
@@ -387,7 +434,14 @@ fn sleep_enabled() -> bool {
 pub fn tick_begin() {
     let Some(api) = api() else { return };
     let frame = number();
-    if sleep_enabled() {
+    // XeLL's sleep is not optional: it must be the first of its calls for
+    // each frame number.
+    if api.xell {
+        let _zone = larp_tracy::zone!("XeLL: its sleep before the game tick");
+        let before = Instant::now();
+        crate::xefg::xell_sleep(frame);
+        slept(before.elapsed().as_micros() as u64);
+    } else if sleep_enabled() {
         let _zone = larp_tracy::zone!("Reflex: the driver's sleep before the game tick");
         let before = Instant::now();
         let refused = if api.streamline {
@@ -402,7 +456,7 @@ pub fn tick_begin() {
         slept(before.elapsed().as_micros() as u64);
     }
     TICK.store(frame, Relaxed);
-    mark(api, frame, Kind::SimulationStart);
+    mark(api, frame, Kind::SimulationStart, true);
 }
 
 /// Counts a sleep before a game tick of `us` microseconds, for [`line`].
@@ -418,7 +472,7 @@ pub fn tick_end() {
     if frame != 0
         && let Some(api) = api()
     {
-        mark(api, frame, Kind::SimulationEnd);
+        mark(api, frame, Kind::SimulationEnd, true);
     }
 }
 
@@ -442,10 +496,10 @@ pub fn frame_posted(token: u64) {
         NOT_BEGUN.fetch_add(u64::from(built != 0), Relaxed);
         return;
     }
-    if !ACTIVE.load(Relaxed) {
+    if !active() {
         return;
     }
-    let frame = if built != 0 { (built, true) } else { (number(), false) };
+    let frame = if built != 0 { (built, true) } else { (own_number(), false) };
     let mut submitting = submitting();
     submitting.posted.push_back(frame);
     while submitting.posted.len() > POSTED {
@@ -458,33 +512,36 @@ pub fn frame_posted(token: u64) {
 /// posted one, or with none posted one of its own.
 pub(crate) fn submit_begin() {
     let Some(api) = api() else { return };
-    let frame = {
+    let (frame, ticked) = {
         let mut submitting = submitting();
-        let frame = submitting.posted.pop_front().unwrap_or_else(|| (number(), false));
+        let frame = submitting.posted.pop_front().unwrap_or_else(|| (own_number(), false));
         submitting.current = Some(frame);
-        frame.0
+        frame
     };
-    mark(api, frame, Kind::SubmitStart);
+    mark(api, frame, Kind::SubmitStart, ticked);
 }
 
 /// The title presents: the frame its submission ends and its present
 /// begins with, for [`present_end`]; 0 without the mode.
 pub(crate) fn present_begin() -> u64 {
     let Some(api) = api() else { return 0 };
-    let (frame, ticked) = submitting().current.take().unwrap_or_else(|| (number(), false));
+    let (frame, ticked) = submitting().current.take().unwrap_or_else(|| (own_number(), false));
     if ticked { &OF_A_TICK } else { &OF_THEIR_OWN }.fetch_add(1, Relaxed);
-    mark(api, frame, Kind::SubmitEnd);
-    mark(api, frame, Kind::PresentStart);
+    mark(api, frame, Kind::SubmitEnd, ticked);
+    mark(api, frame, Kind::PresentStart, ticked);
+    PRESENT_TICKED.store(ticked, Relaxed);
     PRESENTING.store(frame, Relaxed);
     frame
 }
 
 /// The number of the frame being presented (0: none, Reflex inactive), for
-/// Streamline's tags of it (`crate::slfg`).
+/// Streamline's tags of it (`crate::slfg`) and XeSS frame generation's
+/// present id (`crate::xefg`); and whether a game tick gave it.
 static PRESENTING: AtomicU64 = AtomicU64::new(0);
+static PRESENT_TICKED: AtomicBool = AtomicBool::new(false);
 
 pub(crate) fn presenting() -> u64 {
-    if ACTIVE.load(Relaxed) { PRESENTING.load(Relaxed) } else { 0 }
+    if active() { PRESENTING.load(Relaxed) } else { 0 }
 }
 
 /// The present [`present_begin`] opened has been made.
@@ -492,7 +549,7 @@ pub(crate) fn present_end(frame: u64) {
     if frame != 0
         && let Some(api) = api()
     {
-        mark(api, frame, Kind::PresentEnd);
+        mark(api, frame, Kind::PresentEnd, PRESENT_TICKED.load(Relaxed));
     }
 }
 
@@ -506,12 +563,13 @@ pub(crate) fn line() {
     let sleeps = SLEEPS.swap(0, Relaxed);
     let slept = SLEPT_US.swap(0, Relaxed);
     let longest = LONGEST_US.swap(0, Relaxed);
-    if !ACTIVE.load(Relaxed) {
+    if !active() {
         return;
     }
     if sleeps != 0 {
         tracing::info!(
-            "  Reflex: {} sleeps before a game tick since the last line, {:.1} ms on average, the longest {:.1} ms",
+            "  {}: {} sleeps before a game tick since the last line, {:.1} ms on average, the longest {:.1} ms",
+            if crate::xefg::on() { "XeLL" } else { "Reflex" },
             sleeps,
             slept as f64 / 1e3 / sleeps as f64,
             longest as f64 / 1e3,

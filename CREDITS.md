@@ -16,6 +16,8 @@ Ryuki V1 is built on the work of everyone below. Their commit history is kept in
 - **[VIctory](https://github.com/Marvisak/VIctory)** by Marvisak and contributors (`GPL-3.0-or-later`).
 - **[Darner](https://github.com/tyr0nsur/Darner)** and contributors (`GPL-3.0-or-later`) for DualSense HID, button prompts, `nv-profile`, HDR10, exposure, AMD `amdxc64` fixes, phone audio, direct mouse camera, and Z-ROX controller hold.
 - **[XCL](https://github.com/ivall/xcl)** by ivall and contributors (`GPL-2.0-only`) as behavioral reference.
+- **Sousa's larp** (v1.3.0 RC 5) and **Thanos Larp** (v5.5.1, `GPL-3.0`) for the XeSS frame generation integration `crates/larp-gpu/src/xefg.rs` is adapted from.
+- **Intel XeSS SDK** (3.0.2): `libxess_fg.dll` and `libxell.dll` are Intel's, redistributed unmodified under Intel's licence (shipped beside them as `xess\LICENSE-Intel-XeSS.txt`); not under this project's licence.
 
 ### Community Contributors & Maintainers
 Huge thanks to everyone whose PRs, debugging, DRED/RGD captures, and hardware testing made this fork possible:

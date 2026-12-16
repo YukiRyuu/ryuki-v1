@@ -167,6 +167,9 @@ fn wanted() -> bool {
 fn fg_enabled() -> bool {
     crate::dlssfg::generated_each() != 0
         || (crate::slfg::live() && crate::dlssfg::asked_count() != 0)
+        // XeSS frame generation: XeLL paces the frames, and Intel's SDK
+        // allows no other latency reduction beside it.
+        || crate::xefg::on()
 }
 
 /// The driver's interface, or why there is none; looked for at the first
