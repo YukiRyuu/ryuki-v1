@@ -480,6 +480,42 @@ elseif ($presetBefore -eq 'pro') {
     Set-GameSettings $back
 }
 
+# Pipelines kept loaded from the first session on. After the menu's build the game keeps in memory only the graphics
+# pipelines that draws used in earlier sessions (cache\pipelines\drawn-pipelines.txt, their fade-in variants in
+# quad-pipelines.txt) and reloads every other one from disk at its first draw, holding the game meanwhile. A new PC's
+# lists start empty: an RTX 3060 reloaded 234 in a 23-minute session (17 Dec), the game held 116 s in all, up to 2 s
+# each, against 12 reloads on a PC whose lists had filled. pipeline-seed holds the lists of our own play (keys of the
+# game's pipeline descriptions, the same on every PC with this game; no game files). The keys this PC's lists lack are
+# added at each start, nothing is taken out. It costs memory (an estimated 0.8 GB); the game stops keeping them when
+# Windows runs low.
+$firstStart = -not (Get-ChildItem -LiteralPath $cache -Recurse -File -ErrorAction SilentlyContinue |
+    Where-Object { $_.Name -ne 'drawn-pipelines.txt' -and $_.Name -ne 'quad-pipelines.txt' } | Select-Object -First 1)
+function Add-PipelineSeed {
+    $pipes = Join-Path $cache 'pipelines'
+    foreach ($file in 'drawn-pipelines.txt', 'quad-pipelines.txt') {
+        $seed = Join-Path (Join-Path $here 'pipeline-seed') $file
+        if (-not (Test-Path -LiteralPath $seed)) { continue }
+        $list = Join-Path $pipes $file
+        $have = New-Object 'System.Collections.Generic.HashSet[string]'
+        if (Test-Path -LiteralPath $list) { foreach ($l in [System.IO.File]::ReadAllLines($list)) { [void]$have.Add($l.Trim()) } }
+        $before = $have.Count
+        $add = New-Object 'System.Collections.Generic.List[string]'
+        foreach ($l in [System.IO.File]::ReadAllLines($seed)) { $k = $l.Trim(); if ($k -match '^[0-9a-f]{32}$' -and $have.Add($k)) { $add.Add($k) } }
+        if ($DryRun) { Write-Host "[pipelines] ${file}: $($add.Count) keys from pipeline-seed to add, $before there"; continue }
+        if ($add.Count -eq 0) { continue }
+        New-Item -ItemType Directory -Force $pipes | Out-Null
+        $text = ($add -join "`n") + "`n"
+        if ((Test-Path -LiteralPath $list) -and (Get-Item -LiteralPath $list).Length -gt 0) {
+            # A list cut short by a crash may end inside a key: start ours on a line of its own.
+            $fs = [System.IO.File]::OpenRead($list)
+            try { [void]$fs.Seek(-1, [System.IO.SeekOrigin]::End); $last = $fs.ReadByte() } finally { $fs.Close() }
+            if ($last -ne 10) { $text = "`n" + $text }
+        }
+        [System.IO.File]::AppendAllText($list, $text, (New-Object System.Text.UTF8Encoding($false)))
+    }
+}
+try { Add-PipelineSeed } catch { Write-Host "pipeline-seed not added: $($_.Exception.Message)" }  # the game fills its lists by itself, as before
+
 $summary = "card $name ($gb GB), picture $picture ($console, output $output, render $render $scale$(if ($textures) { ", textures $textures" })), frame generation $fgUsed, fps $(if ($opt.unlock -eq 'on') { 'unlocked' } else { '60' }), hdr $($opt.hdr), game settings $($opt.preset), texture sharpness $($opt.sharp), 16x $($opt.aniso), hair shadows $($opt.hair)"
 $argsList = @('run', "`"$title`"", '--execute', '--console', $console, '--', '-skipToIIS')
 if ($DryRun) {
@@ -490,7 +526,7 @@ if ($DryRun) {
 }
 
 # 10. First start: say it takes a while.
-if (-not (Get-ChildItem -LiteralPath $cache -Recurse -File -ErrorAction SilentlyContinue | Select-Object -First 1)) {
+if ($firstStart) {
     Show-Box "First start: the game's shaders are built now. This takes about 15-25 minutes and the game is very slow or looks stuck meanwhile.`n`nDon't close it. Later starts are quick." | Out-Null
 }
 
