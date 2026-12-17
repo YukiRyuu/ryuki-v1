@@ -1,4 +1,4 @@
-﻿# Ryuki V1 launcher (larp-based). Start it with "PLAY.cmd".
+﻿# Ryuki V1.1 launcher (larp-based). Start it with "PLAY.cmd".
 # It checks your PC, shows a small options window (your choices are remembered in options.txt),
 # asks for the game once, and makes a log zip on your Desktop if something goes wrong.
 #
@@ -8,7 +8,7 @@ param([switch]$DryRun, [switch]$NoWindow, [string]$Snapshot = '')
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 [System.Windows.Forms.Application]::EnableVisualStyles()
-$app = 'Ryuki V1'
+$app = 'Ryuki V1.1'
 function Show-Box($text, $buttons = 'OK', $icon = 'Information') {
     # -DryRun: the text goes to the console and a question is answered Yes, so a test opens no window.
     if ($DryRun) { Write-Host "[box] $($text -replace "`n+", ' ')"; return $(if ($buttons -eq 'YesNo') { 'Yes' } else { 'OK' }) }
@@ -493,7 +493,7 @@ if (Test-Path -LiteralPath $log) {
     Move-Item -LiteralPath $log -Destination (Join-Path $logs ('play-' + (Get-Item -LiteralPath $log).LastWriteTime.ToString('yyyy-MM-dd_HHmm') + '.log')) -Force
 }
 Set-Location $here
-Write-Host "Ryuki V1 is running. Keep this window open; it closes by itself."
+Write-Host "Ryuki V1.1 is running. Keep this window open; it closes by itself."
 Write-Host $summary
 Write-Host "Game: $title"
 $p = Start-Process -FilePath $exe -ArgumentList $argsList -NoNewWindow -PassThru `

@@ -1,0 +1,31 @@
+# Changelog
+
+## Ryuki V1.1 (17 December 2026)
+
+Changes since Ryuki V1 (16 December 2026). Measured on an RX 7900 XT unless said otherwise.
+
+### New
+
+- **Frame generation method** in the options window: Auto, Intel XeSS, AMD FSR or NVIDIA DLSS. Auto picks by card: Intel XeSS on RX 6000 and RX 7000 (AMD FSR's broke up around the character on fast mouse turns, XeSS's does not), AMD FSR on RX 9000, NVIDIA DLSS on NVIDIA cards.
+- **Intel XeSS frame generation** (Intel's XeSS-FG SDK in `bin\xess`, `LARP_FRAME_GENERATOR=xess`). It costs about 5 real fps next to FSR's (route: 67.3 against 72.7).
+- **NVIDIA DLSS frame generation through NVIDIA Streamline** (`bin\streamline`): larp's own DLSS frame generation was refused by the driver on an RTX 5090.
+- **Picture extras** (ideas from the larp-more-better build):
+  - **Texture sharpness: Console** (the default): the game's second texture bias, which V1 left out, so roads, walls and ground are as sharp as on the console (road detail +31% in our test, no fps or video memory cost). Softer and Off are there too.
+  - **Game settings: PS5 Pro**: 14 of the game's own quality settings raised (reflections, lighting, global illumination, shadows). About 2 fps less; made for 16 GB cards.
+  - **16x texture filtering** (off by default).
+  - **Hair in the sun's shadows** (off by default; backlit hair no longer glows; game version 1.0.2.1 only).
+- **Render size "Native: 100%"**: the picture is drawn at full size and FSR only smooths edges.
+- **Picture "Series X, 1080p"**. Auto now gives up picture quality only for video memory (the 8 GB setting under 10 GB, Series S under 15 GB, else Series X); a slower card gets a smaller output and render size instead.
+- **In-game photos**: the phone camera and Photo Studio save full-size PNG files in `Pictures\GTA VI Photos`.
+
+### Fixed
+
+- **RX 6000 cards**: the shaders that hang RX 7000 cards are left out on RX 6000 too (an RX 6800 XT hung at the first world load).
+- **Cards under 10 GB**: road textures and markings no longer go missing (the game's streaming pool keeps its own budget; only its categories are lowered).
+- **Faster start**: the launcher no longer checks every file of the cache at each start (over half a million after some play).
+
+### Other
+
+- Warnings before the options window on cards under 6 GB of video memory (the game needs more), and when PS5 Pro is picked on a card under 15 GB.
+- The launcher's start line names the frame generation method in use.
+- A hand-rewritten light shader tried in the V1.1 test builds was taken out again: it made a flickering dark patch on lit ground at night.
