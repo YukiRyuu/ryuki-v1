@@ -311,6 +311,13 @@ if ($opt.framegen -eq 'on') {
     } else {
         $env:LARP_FG_ASYNC = '1'
     }
+    # Which generator: Intel XeSS frame generation (bin\xess) on RX 6000 / RX 7000, where FSR's broke up around the
+    # character on fast mouse turns and XeSS's did not; FSR's on RX 9000. NVIDIA: DLSS (above).
+    if (($family -eq 'RDNA 2' -or $family -eq 'RDNA 3') -and (Test-Path -LiteralPath (Join-Path $bin 'xess\libxess_fg.dll'))) {
+        $env:LARP_FRAME_GENERATOR = 'xess'
+    } elseif ($family -eq 'RDNA 4') {
+        $env:LARP_FRAME_GENERATOR = 'fsr'
+    }
 } else { $env:LARP_FRAME_GENERATION = 'off' }
 if ($opt.panel -eq 'on') { $env:LARP_PERF_OVERLAY = '1' }
 if ($opt.hdr -eq 'on') { $env:LARP_HDR = '1' }   # HDR10 when Windows HDR is on; SDR otherwise

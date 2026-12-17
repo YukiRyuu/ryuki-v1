@@ -29,6 +29,8 @@ settings for your card, but you're among the first to try them, so please tell u
                        some textures are missing or wrong, and it may stutter.
    Render size: how big the picture is drawn before FSR enlarges it. Smaller is faster and softer.
    Frame generation: shows about twice as many pictures. Keep it on unless it bothers you.
+   It's Intel XeSS frame generation on RX 6000 and RX 7000 cards (in bin\xess): it keeps the
+   character clean on fast mouse turns. AMD FSR's on RX 9000; DLSS's on NVIDIA (bin\streamline).
    Unlock fps above 60: experimental. The game itself runs faster than on a console.
    4K output: the picture is made at 3840 x 2160 (for 4K screens). About a quarter fewer
    frames than 1440p; needs 12 GB+ of video memory.
