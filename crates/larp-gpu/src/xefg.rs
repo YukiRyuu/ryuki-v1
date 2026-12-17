@@ -677,7 +677,9 @@ const OTHER_KIND: usize = 2;
 const PRESENTS: usize = 3;
 const WITH_GENERATED: usize = 4;
 const REPEATED: usize = 5;
-static COUNTS: [AtomicU64; 6] = [const { AtomicU64::new(0) }; 6];
+/// Pictures shown: the title's and the generated ones each present showed.
+const SHOWN: usize = 6;
+static COUNTS: [AtomicU64; 7] = [const { AtomicU64::new(0) }; 7];
 static LAST_RESULT: AtomicI32 = AtomicI32::new(0);
 static LAST_ENABLED: AtomicU32 = AtomicU32::new(0);
 
@@ -686,6 +688,7 @@ fn report() {
     static LAST: Mutex<Option<std::time::Instant>> = Mutex::new(None);
     let mut last = LAST.lock().unwrap_or_else(|e| e.into_inner());
     let now = std::time::Instant::now();
+    let at_before = *last;
     match *last {
         Some(at) if now.duration_since(at) < std::time::Duration::from_secs(5) => return,
         None => {
@@ -694,7 +697,17 @@ fn report() {
         }
         _ => *last = Some(now),
     }
-    let [tagged, no_inputs, other_kind, presents, with_generated, repeated] = COUNTS.each_ref().map(|c| c.swap(0, Relaxed));
+    let seconds = now.duration_since(at_before.unwrap_or(now)).as_secs_f64();
+    let [tagged, no_inputs, other_kind, presents, with_generated, repeated, shown] = COUNTS.each_ref().map(|c| c.swap(0, Relaxed));
+    // The same line FSR's frame generation writes, so that logs read alike whichever generates.
+    if with_generated > 0 && seconds > 0.0 {
+        tracing::info!(
+            "frame generation shown: {:.1} pictures/s by XeSS ({} generated, {} the title's)",
+            shown as f64 / seconds,
+            shown.saturating_sub(presents),
+            presents
+        );
+    }
     tracing::info!(
         presents,
         tagged,
@@ -740,6 +753,7 @@ pub(crate) fn after_present(r: &mut Running, succeeded: bool) {
         unsafe { (api.last_status)(r.fg, &mut status) };
     }
     COUNTS[PRESENTS].fetch_add(1, Relaxed);
+    COUNTS[SHOWN].fetch_add(u64::from(status.frames_presented.max(1)), Relaxed);
     if status.frames_presented > 1 {
         COUNTS[WITH_GENERATED].fetch_add(1, Relaxed);
     }
