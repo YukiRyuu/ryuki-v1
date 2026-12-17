@@ -148,7 +148,24 @@ if ($memKnown -and $gb -lt 6) {
 
 # 6. Options: remembered in options.txt, changed in the window.
 $optFile = Join-Path $here 'options.txt'
-$opt = [ordered]@{ picture = 'auto'; render = 'auto'; framegen = 'on'; unlock = 'off'; panel = 'off'; windowed = 'off'; uhd = 'off'; hdr = 'off'
+# Frame generation method (2026-12-17). Auto: Intel XeSS on RX 6000 / RX 7000 (FSR's broke up around the character on
+# fast mouse turns, XeSS's did not), AMD FSR on RX 9000, NVIDIA DLSS through Streamline on NVIDIA, the game's own
+# setting elsewhere. Each needs its files in bin (xess, fsr, streamline); DLSS needs an NVIDIA card.
+$streamline = Join-Path $bin 'streamline'
+$hasStreamline = Test-Path -LiteralPath (Join-Path $streamline 'sl.interposer.dll')
+$hasXess = (Test-Path -LiteralPath (Join-Path $bin 'xess\libxess_fg.dll')) -and (Test-Path -LiteralPath (Join-Path $bin 'xess\libxell.dll'))
+$autoFg = ''
+if ($maker -eq 'NVIDIA' -and $hasStreamline) { $autoFg = 'dlss' }
+elseif (($family -eq 'RDNA 2' -or $family -eq 'RDNA 3') -and $hasXess) { $autoFg = 'xess' }
+elseif ($family -eq 'RDNA 4') { $autoFg = 'fsr' }
+$fgShort = @{ '' = 'the game''s own setting'; xess = 'Intel XeSS'; fsr = 'AMD FSR'; dlss = 'NVIDIA DLSS' }
+$fgNames = [ordered]@{
+    'auto' = "Auto: $($fgShort[$autoFg]) on this card"
+    'xess' = 'Intel XeSS: no break-up around the character on fast mouse turns (any card)'
+    'fsr'  = 'AMD FSR: can break up around the character on fast mouse turns on RX 6000 / 7000 (any card)'
+    'dlss' = 'NVIDIA DLSS (NVIDIA cards only, through NVIDIA Streamline)'
+}
+$opt = [ordered]@{ picture = 'auto'; render = 'auto'; framegen = 'on'; fgmethod = 'auto'; unlock = 'off'; panel = 'off'; windowed = 'off'; uhd = 'off'; hdr = 'off'
     preset = 'console'; sharp = 'console'; aniso = 'off'; hair = 'off' }
 if (Test-Path -LiteralPath $optFile) {
     foreach ($line in Get-Content -LiteralPath $optFile) {
@@ -159,6 +176,7 @@ if (-not $pictureNames.Contains($opt.picture)) { $opt.picture = 'auto' }
 if (-not $renderNames.Contains($opt.render)) { $opt.render = 'auto' }
 if (-not $presetNames.Contains($opt.preset)) { $opt.preset = 'console' }
 if (-not $sharpNames.Contains($opt.sharp)) { $opt.sharp = 'console' }
+if (-not $fgNames.Contains($opt.fgmethod)) { $opt.fgmethod = 'auto' }
 $presetBefore = $opt.preset   # the PS5 Pro settings are taken out of settings.ini only when they were put in
 
 if (-not $NoWindow) {
@@ -187,7 +205,7 @@ if (-not $NoWindow) {
     }
     $flow.Controls.Add((New-Label "Your PC: $name, $gb GB video memory" -Bold))
     $flow.Controls.Add((New-Label "Screen ${sw}x${sh}, $threads CPU threads"))
-    $flow.Controls.Add((New-Label "Auto picks: $($pictureNames[$autoPicture]); render size $($renderNames[$autoRender])"))
+    $flow.Controls.Add((New-Label "Auto picks: $($pictureNames[$autoPicture]); render size $($renderNames[$autoRender]); frame generation $($fgShort[$autoFg])"))
 
     function New-Group($title) {
         $g = New-Object System.Windows.Forms.GroupBox
@@ -221,6 +239,16 @@ if (-not $NoWindow) {
         $more.Controls.Add($c); $c
     }
     $cFg = New-Check 'Frame generation (shows about twice as many pictures)' $opt.framegen
+    $fgLabel = New-Label 'Frame generation method:'
+    $fgLabel.Margin = New-Object System.Windows.Forms.Padding(22, 0, 3, 0)
+    $more.Controls.Add($fgLabel)
+    $cFgm = New-Object System.Windows.Forms.ComboBox
+    $cFgm.DropDownStyle = 'DropDownList'; $cFgm.Width = 560; $cFgm.Margin = New-Object System.Windows.Forms.Padding(22, 0, 3, 8)
+    foreach ($k in $fgNames.Keys) { [void]$cFgm.Items.Add($fgNames[$k]) }
+    $cFgm.SelectedIndex = [array]::IndexOf(@($fgNames.Keys), $opt.fgmethod)
+    $cFgm.Enabled = $cFg.Checked
+    $more.Controls.Add($cFgm)
+    $cFg.Add_CheckedChanged({ $cFgm.Enabled = $cFg.Checked })
     $cUnlock = New-Check 'Unlock fps above 60 (experimental: the game runs faster than on a console)' $opt.unlock
     $cPanel = New-Check 'Show the fps panel (F9 turns it on and off in game)' $opt.panel
     $cWin = New-Check 'Play in a window instead of full screen' $opt.windowed
@@ -267,6 +295,7 @@ if (-not $NoWindow) {
     foreach ($k in $radios.Keys) { if ($radios[$k].Checked) { $opt.picture = $k } }
     $opt.render = @($renderNames.Keys)[$combo.SelectedIndex]
     $opt.framegen = if ($cFg.Checked) { 'on' } else { 'off' }
+    $opt.fgmethod = @($fgNames.Keys)[$cFgm.SelectedIndex]
     $opt.unlock = if ($cUnlock.Checked) { 'on' } else { 'off' }
     $opt.panel = if ($cPanel.Checked) { 'on' } else { 'off' }
     $opt.windowed = if ($cWin.Checked) { 'on' } else { 'off' }
@@ -357,26 +386,31 @@ $env:LARP_UPSCALER_SCALE = $scale
 if ($textures) { $env:LARP_TEXTURE_DETAIL = $textures }
 $env:LARP_DISPLAY_MODE = if ($opt.windowed -eq 'on') { 'windowed' } else { 'borderless' }
 $env:LARP_FRAME_RATE = if ($opt.unlock -eq 'on') { '240' } else { '60' }
-# NVIDIA: DLSS frame generation through NVIDIA Streamline (bin\streamline), where the files are there.
-# The layer's own DLSS frame generation was refused by the driver on an RTX 5090 (2026-12-16, InvalidParameter).
-# Streamline owns the swap chain and paces the frames itself, so frame generation's own queues stay off.
-$streamline = Join-Path $bin 'streamline'
-$useStreamline = ($maker -eq 'NVIDIA') -and (Test-Path -LiteralPath (Join-Path $streamline 'sl.interposer.dll'))
+# Frame generation by the chosen method (Auto: by card, see $autoFg). NVIDIA DLSS goes through NVIDIA Streamline
+# (bin\streamline): the layer's own DLSS frame generation was refused by the driver on an RTX 5090 (2026-12-16,
+# InvalidParameter). Streamline owns the swap chain and paces the frames itself, so frame generation's own queues stay
+# off; with the others they run beside the next frame (LARP_FG_ASYNC).
+$fgUsed = 'off'
 if ($opt.framegen -eq 'on') {
+    $fgm = if ($opt.fgmethod -eq 'auto') { $autoFg } else { $opt.fgmethod }
+    if ($fgm -eq 'dlss' -and ($maker -ne 'NVIDIA' -or -not $hasStreamline)) {
+        $why = if ($maker -ne 'NVIDIA') { 'works on NVIDIA cards only' } else { 'needs the files in bin\streamline, which are missing' }
+        Show-Box "NVIDIA DLSS frame generation $why. Using $($fgShort[$autoFg]) instead (Auto)." 'OK' 'Warning' | Out-Null
+        $fgm = $autoFg
+    }
+    if ($fgm -eq 'xess' -and -not $hasXess) {
+        Show-Box "Intel XeSS frame generation needs libxess_fg.dll and libxell.dll in bin\xess, which are missing. Using $($fgShort[$(if ($autoFg -eq 'xess') { '' } else { $autoFg })]) instead." 'OK' 'Warning' | Out-Null
+        $fgm = if ($autoFg -eq 'xess') { '' } else { $autoFg }
+    }
     $env:LARP_FRAME_GENERATION = '2x'
-    if ($useStreamline) {
+    if ($fgm -eq 'dlss') {
         $env:LARP_FG_BACKEND = 'streamline'
         $env:LARP_STREAMLINE_DIR = $streamline
     } else {
         $env:LARP_FG_ASYNC = '1'
+        if ($fgm) { $env:LARP_FRAME_GENERATOR = $fgm }
     }
-    # Which generator: Intel XeSS frame generation (bin\xess) on RX 6000 / RX 7000, where FSR's broke up around the
-    # character on fast mouse turns and XeSS's did not; FSR's on RX 9000. NVIDIA: DLSS (above).
-    if (($family -eq 'RDNA 2' -or $family -eq 'RDNA 3') -and (Test-Path -LiteralPath (Join-Path $bin 'xess\libxess_fg.dll'))) {
-        $env:LARP_FRAME_GENERATOR = 'xess'
-    } elseif ($family -eq 'RDNA 4') {
-        $env:LARP_FRAME_GENERATOR = 'fsr'
-    }
+    $fgUsed = $fgShort[$fgm]
 } else { $env:LARP_FRAME_GENERATION = 'off' }
 if ($opt.panel -eq 'on') { $env:LARP_PERF_OVERLAY = '1' }
 if ($opt.hdr -eq 'on') { $env:LARP_HDR = '1' }   # HDR10 when Windows HDR is on; SDR otherwise
@@ -439,7 +473,7 @@ elseif ($presetBefore -eq 'pro') {
     Set-GameSettings $back
 }
 
-$summary = "card $name ($gb GB), picture $picture ($console, output $output, render $render $scale$(if ($textures) { ", textures $textures" })), frame generation $($opt.framegen), fps $(if ($opt.unlock -eq 'on') { 'unlocked' } else { '60' }), hdr $($opt.hdr), game settings $($opt.preset), texture sharpness $($opt.sharp), 16x $($opt.aniso), hair shadows $($opt.hair)"
+$summary = "card $name ($gb GB), picture $picture ($console, output $output, render $render $scale$(if ($textures) { ", textures $textures" })), frame generation $fgUsed, fps $(if ($opt.unlock -eq 'on') { 'unlocked' } else { '60' }), hdr $($opt.hdr), game settings $($opt.preset), texture sharpness $($opt.sharp), 16x $($opt.aniso), hair shadows $($opt.hair)"
 $argsList = @('run', "`"$title`"", '--execute', '--console', $console, '--', '-skipToIIS')
 if ($DryRun) {
     Write-Host "would start: $summary"

@@ -35,6 +35,7 @@ If it crashes, a `Ryuki-logs-....zip` appears on your Desktop. Send it to us wit
 | Picture: 8 GB card | Experimental: some textures are missing or wrong, and it may stutter |
 | Render size | How big the picture is drawn before FSR enlarges it. Smaller is faster and softer |
 | Frame generation | Shows about twice as many pictures. Keep it on unless it bothers you |
+| Frame generation method | Auto picks by card; or choose Intel XeSS, AMD FSR, or NVIDIA DLSS (NVIDIA cards only). FSR gives a few more real frames but can break up around the character on fast mouse turns on RX 6000 / 7000 |
 | Unlock fps above 60 | Experimental. The game itself runs faster than on a console |
 | 4K output | 3840 x 2160 output for 4K screens, about a quarter fewer frames than 1440p. Needs 12 GB+ |
 | HDR | For HDR screens. Turn on **Use HDR** in Windows display settings first |
@@ -80,7 +81,7 @@ The graphics card is the limit (98–100% busy).
 - **Render size "Auto"**: 67% on high-end cards (and mid-range cards at 1080p), 58% on mid-range, 50% on others.
 - **Left-out shaders** (`LARP_LEAVE_OUT`): only on RX 7000 (RDNA 3) cards, where those shaders hang the driver. See [docs/rdna3-crash-leave-out-guide.md](docs/rdna3-crash-leave-out-guide.md).
 - **Wave-size tuning** (`LARP_MESH_WAVE32`, `LARP_WAVE64_*`): AMD only.
-- Upscaling uses AMD FSR, which also works on NVIDIA cards. Frame generation: Intel XeSS's on RX 6000 / RX 7000 (`bin\xess`; FSR's broke up around the character on fast mouse turns), AMD FSR's on RX 9000, DLSS's through NVIDIA Streamline on NVIDIA (`bin\streamline`).
+- Upscaling uses AMD FSR, which also works on NVIDIA cards. Frame generation (Auto; the options window can pick another): Intel XeSS's on RX 6000 / RX 7000 (`bin\xess`; FSR's broke up around the character on fast mouse turns), AMD FSR's on RX 9000, DLSS's through NVIDIA Streamline on NVIDIA (`bin\streamline`).
 
 `play-ryuki-v1.ps1 -DryRun` prints the settings it would use without starting the game.
 
