@@ -732,7 +732,8 @@ impl HostPipeline {
                     AddressV: D3D12_TEXTURE_ADDRESS_MODE(s.address[1] as i32),
                     AddressW: D3D12_TEXTURE_ADDRESS_MODE(s.address[2] as i32),
                     MipLODBias: s.mip_lod_bias,
-                    MaxAnisotropy: s.max_anisotropy,
+                    // (lab) LARP_ANISO_16: an anisotropic one (the filter's 0x40 bit) at 16x.
+                    MaxAnisotropy: if s.filter & 0x40 != 0 && crate::sampler::aniso16() { 16 } else { s.max_anisotropy },
                     ComparisonFunc: D3D12_COMPARISON_FUNC(s.comparison as i32),
                     BorderColor: D3D12_STATIC_BORDER_COLOR(s.border as i32),
                     MinLOD: s.min_lod,
