@@ -43,6 +43,8 @@ impl Face {
 #[derive(Clone, Copy, PartialEq)]
 pub(crate) enum Align {
     Left,
+    /// `x` is where the text ends.
+    Right,
 }
 
 impl Canvas {
@@ -69,6 +71,71 @@ impl Canvas {
         p[1] = (f32::from(g) * a + f32::from(p[1]) * keep).round() as u8;
         p[2] = (f32::from(b) * a + f32::from(p[2]) * keep).round() as u8;
         p[3] = (255.0 * a + f32::from(p[3]) * keep).round() as u8;
+    }
+
+    /// A rectangle of `color` at `alpha` over what is there, its edges where they fall: a pixel
+    /// the edge cuts is covered by its share.
+    pub fn fill(&mut self, x: f32, y: f32, w: f32, h: f32, color: [u8; 3], alpha: f32) {
+        if w <= 0.0 || h <= 0.0 {
+            return;
+        }
+        let (x1, y1) = (x + w, y + h);
+        for py in (y.floor() as i32).max(0)..(y1.ceil() as i32).min(self.h as i32) {
+            let cy = (y1.min(py as f32 + 1.0) - y.max(py as f32)).clamp(0.0, 1.0);
+            for px in (x.floor() as i32).max(0)..(x1.ceil() as i32).min(self.w as i32) {
+                let cx = (x1.min(px as f32 + 1.0) - x.max(px as f32)).clamp(0.0, 1.0);
+                self.put(px, py, color, alpha * cx * cy);
+            }
+        }
+    }
+
+    /// A rectangle with its corners rounded by `r` pixels.
+    #[allow(clippy::too_many_arguments)]
+    pub fn round_fill(
+        &mut self,
+        x: f32,
+        y: f32,
+        w: f32,
+        h: f32,
+        r: f32,
+        color: [u8; 3],
+        alpha: f32,
+    ) {
+        let r = r.min(w / 2.0).min(h / 2.0).max(0.0);
+        if r < 0.5 {
+            self.fill(x, y, w, h, color, alpha);
+            return;
+        }
+        // The middle band whole, the top and bottom bands row by row, cut to the circle.
+        self.fill(x, y + r, w, h - 2.0 * r, color, alpha);
+        let rows = r.ceil() as i32;
+        for i in 0..rows {
+            let band = (r - i as f32).min(1.0);
+            // How far in the circle's edge is at this row's middle.
+            let dy = r - (i as f32 + band / 2.0);
+            let inset = r - (r * r - dy * dy).max(0.0).sqrt();
+            let top = y + i as f32;
+            let bottom = y + h - i as f32 - band;
+            self.fill(x + inset, top, w - 2.0 * inset, band, color, alpha);
+            self.fill(x + inset, bottom, w - 2.0 * inset, band, color, alpha);
+        }
+    }
+
+    /// The width `text` takes as [`Canvas::text`] would draw it.
+    pub fn measure(&mut self, size: f32, weight: i32, text: &str) -> f32 {
+        let size = if weight >= 600 && size <= 18.0 * self.k {
+            size * FIGURES
+        } else {
+            size
+        };
+        let face = self.face;
+        GDI.with(|g| {
+            let mut g = g.borrow_mut();
+            let g = g.get_or_insert_with(Gdi::new);
+            g.choose(if weight >= 600 { Face::Names } else { face });
+            g.cached(size, weight, text)
+                .map_or(0.0, |found| (found.0 as f32 - 4.0).max(0.0))
+        })
     }
 
     /// `text` in Segoe UI of `size` pixels and `weight` (400 normal, 600 semibold, 700 bold),
@@ -107,6 +174,8 @@ impl Canvas {
         let (w, h, mask) = (found.0, found.1, &found.2);
         let x0 = match align {
             Align::Left => x,
+            // (The mask has 4 pixels of room after the text's own width.)
+            Align::Right => x - (w as f32 - 4.0),
         }
         .round() as i32;
         // (Bahnschrift's letters sit higher in their cell: the same middle as Segoe UI's.)

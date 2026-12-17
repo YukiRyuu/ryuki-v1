@@ -325,6 +325,14 @@ pub(crate) fn frame(took: Duration, drawn: u64) {
         us,
         n,
     });
+    // The performance panel marks every frame over the hitch rule with its cause.
+    if let Some(median) = median
+        && f64::from(took_us) > threshold_ms() * 1e3
+        && f64::from(took_us) > OVER_MEDIAN * f64::from(median)
+        && let Some(f) = s.frames.back()
+    {
+        crate::overlay::perf::hitch(cause(f, median).0);
+    }
     // A hitch: over the threshold and well over the frames before. Not
     // while one is waiting for its frames after (it is in that window).
     if let Some(median) = median

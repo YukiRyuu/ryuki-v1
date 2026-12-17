@@ -3,7 +3,7 @@
 
 use super::super::panels::{self, Part};
 use super::canvas::{Align, Canvas};
-use super::paint::{O_CYAN, O_LABEL, O_WHITE, Snapshot};
+use super::paint::{ACCENT, O_LABEL, O_WHITE, Snapshot};
 
 /// The reference's height: layouts are drawn for a screen of this many pixels and scaled to the
 /// screen's own.
@@ -24,7 +24,7 @@ pub(super) fn paint(s: &Snapshot, height: u32) -> Canvas {
     ];
     if s.generation.0 > 1 {
         parts.push(("FG".into(), 400, O_LABEL));
-        parts.push((format!("{:.0}", s.screen_fps), 600, O_CYAN));
+        parts.push((format!("{:.0}", s.screen_fps), 600, ACCENT));
     }
     if panels::shows(Part::SmallDetail) {
         parts.push((format!("{:.1}", s.frame_ms), 600, O_WHITE));

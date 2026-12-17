@@ -13942,7 +13942,15 @@ impl Meter {
         #[cfg(feature = "diagnostics")]
         crate::nullviews::line(frames);
         let busy = card_clock_line(frames, ms);
-        crate::overlay::perf::second(busy, copy_mb);
+        crate::overlay::perf::second(crate::overlay::perf::Second {
+            busy,
+            prepare_ms: cpu,
+            wait_ms: gpu,
+            copy_mb,
+            back_mb,
+            draws,
+            dropped,
+        });
         crate::hostmem::second();
         crate::heapfeed::line(frames);
         copy_line(frames);
@@ -15321,6 +15329,31 @@ impl Host {
             let name = String::from_utf16_lossy(&desc.Description[..len]);
             is_nvidia_blackwell_description(&name)
         })
+    }
+
+    /// The card's name and its driver's version, for the performance panel: NVIDIA's as its
+    /// display driver (`616.64`), others as the driver package (`32.0.21025.10016`).
+    pub(crate) fn adapter_text(&self) -> Option<(String, String)> {
+        static TEXT: OnceLock<Option<(String, String)>> = OnceLock::new();
+        TEXT.get_or_init(|| {
+            let adapter = self.adapter.as_ref()?;
+            // SAFETY: plain DXGI descriptor query on live adapter.
+            let desc = unsafe { adapter.GetDesc1() }.ok()?;
+            let len = desc.Description.iter().position(|&unit| unit == 0).unwrap_or(desc.Description.len());
+            let name = String::from_utf16_lossy(&desc.Description[..len]).trim().to_owned();
+            // SAFETY: queries the UMD version for IDXGIDevice on this adapter.
+            let umd = unsafe { adapter.CheckInterfaceSupport(&IDXGIDevice::IID) }.ok().map(|v| v as u64);
+            let driver = match umd {
+                Some(umd) if desc.VendorId == 0x10de => {
+                    let (c, d) = (((umd >> 16) & 0xffff) as u32, (umd & 0xffff) as u32);
+                    format!("{}.{:02}", (c % 10) * 100 + d / 100, d % 100)
+                }
+                Some(umd) => format!("{}.{}.{}.{}", umd >> 48, (umd >> 32) & 0xffff, (umd >> 16) & 0xffff, umd & 0xffff),
+                None => String::new(),
+            };
+            Some((name, driver))
+        })
+        .clone()
     }
 
     /// NVIDIA display driver version (e.g. `61664` for `616.64`) on native

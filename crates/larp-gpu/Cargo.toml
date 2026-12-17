@@ -45,6 +45,13 @@ larp-shader = { workspace = true, features = ["host"] }
 diagnostics = []
 # NVIDIA's Aftermath (`aftermath.rs`): off in every build unless asked for.
 aftermath = []
+# (lab) The performance panels' pictures with figures of a run, written by the example
+# `panel_pictures`, to look at a panel without the game.
+panel-pictures = []
+
+[[example]]
+name = "panel_pictures"
+required-features = ["panel-pictures"]
 
 [lints]
 workspace = true

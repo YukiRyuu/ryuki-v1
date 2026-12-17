@@ -607,6 +607,18 @@ pub(crate) fn host_counts() -> [u64; 4] {
     [blobs::MADE.load(Relaxed), blobs::LOADED.load(Relaxed), make::making_now(), make::waiting()]
 }
 
+/// Host pipelines and root signatures the driver refused since the start (each also a warning in
+/// the log): their draws are dropped. For the performance panel.
+pub(crate) static REFUSED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// Pipelines made in play since the start, for the performance panel: how many (from their blob
+/// and compiled), the driver's time for them in all, and the longest one, ms. Each is a draw or
+/// dispatch that waited, the stutters of a first session.
+pub(crate) fn in_play() -> (u64, f64, f64) {
+    let (blob, compiled) = blobs::in_play_counts();
+    (blob.n + compiled.n, blob.total_ms + compiled.total_ms, blob.longest_ms.max(compiled.longest_ms))
+}
+
 /// Draws and dispatches dropped since the last [`take_drops`], by reason
 /// (diagnostics).
 #[cfg(feature = "diagnostics")]

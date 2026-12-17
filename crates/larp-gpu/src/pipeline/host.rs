@@ -755,6 +755,7 @@ impl HostPipeline {
             Ok(root) => root,
             Err(e) => {
                 tracing::warn!(error = %e, ?shaders, "host root signature: refused");
+                super::REFUSED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                 return None;
             }
         };
@@ -796,6 +797,7 @@ impl HostPipeline {
                 Err(_) if super::blobs::passed_over() => return None,
                 Err(e) => {
                     tracing::warn!(error = %e, ?shaders, "host pipeline: refused");
+                    super::REFUSED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                     host.log_messages();
                     return None;
                 }
@@ -858,6 +860,7 @@ impl HostPipeline {
                 Err(_) if super::blobs::passed_over() => return None,
                 Err(e) => {
                     tracing::warn!(error = %e, ?shaders, "host mesh pipeline: refused");
+                    super::REFUSED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                     host.log_messages();
                     return None;
                 }
@@ -977,6 +980,7 @@ impl HostPipeline {
             Ok(pso) => pso,
             Err(e) => {
                 tracing::warn!(error = %e, ?shaders, "host pipeline: refused");
+                super::REFUSED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                 host.log_messages();
                 return None;
             }

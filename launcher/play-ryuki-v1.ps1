@@ -413,6 +413,7 @@ if ($opt.framegen -eq 'on') {
     $fgUsed = $fgShort[$fgm]
 } else { $env:LARP_FRAME_GENERATION = 'off' }
 if ($opt.panel -eq 'on') { $env:LARP_PERF_OVERLAY = '1' }
+$env:LARP_BUILD_NAME = $app   # the F9 panel's footer names the build
 if ($opt.hdr -eq 'on') { $env:LARP_HDR = '1' }   # HDR10 when Windows HDR is on; SDR otherwise
 $env:LARP_PROMPTS = 'xbox'
 $env:LARP_EVEN_PACING = '1'
