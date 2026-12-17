@@ -433,6 +433,13 @@ if ($maker -eq 'AMD') {
     $env:LARP_WAVE64_STUCK = '1'
     $env:LARP_WAVE64_HASHES = '0a5ecfee6b79e13b'
 }
+if ($maker -eq 'NVIDIA') {
+    # NVIDIA: shaders keep 32-bit maths for 16-bit values (no native 16-bit ops). With them, the driver's compiler
+    # crashed on 40 compute shaders on an RTX 3060 (driver 610.47) and refused them: dark streaks on characters
+    # (2026-12-17). Leila (larpcity 26f9a8e2) never uses native 16-bit ops and builds them on that PC. The shader
+    # cache keeps a copy per setting, so NVIDIA cards build their shaders once more.
+    $env:LARP_NATIVE_F16 = '0'
+}
 if ($family -eq 'RDNA 3' -or $family -eq 'RDNA 2') {
     # RX 7000 and RX 6000 GPU-hang workaround (see RDNA3-larp-crash-leave-out-guide.md; RX 6800 XT hung at the first world load 2026-12-16 with three of these in flight). Not needed on other cards.
     $env:LARP_LEAVE_OUT = '38d7a05a71b688dd,ba8d52f4ea1a1bac,04b9be3756e8f41c,38ad582f523fd7cf,b09233175cb86373,4e12d1e7c112dfc2'
