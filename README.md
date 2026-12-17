@@ -75,7 +75,7 @@ The graphics card is the limit (98–100% busy).
 - **Render size "Auto"**: 67% on high-end cards (and mid-range cards at 1080p), 58% on mid-range, 50% on others.
 - **Left-out shaders** (`LARP_LEAVE_OUT`): only on RX 7000 (RDNA 3) cards, where those shaders hang the driver. See [docs/rdna3-crash-leave-out-guide.md](docs/rdna3-crash-leave-out-guide.md).
 - **Wave-size tuning** (`LARP_MESH_WAVE32`, `LARP_WAVE64_*`): AMD only.
-- Upscaling and frame generation use AMD FSR, which also works on NVIDIA cards. On NVIDIA cards, frame generation is DLSS's, through NVIDIA Streamline (`bin\streamline`).
+- Upscaling uses AMD FSR, which also works on NVIDIA cards. Frame generation: Intel XeSS's on RX 6000 / RX 7000 (`bin\xess`; FSR's broke up around the character on fast mouse turns), AMD FSR's on RX 9000, DLSS's through NVIDIA Streamline on NVIDIA (`bin\streamline`).
 
 `play-ryuki-v1.ps1 -DryRun` prints the settings it would use without starting the game.
 
