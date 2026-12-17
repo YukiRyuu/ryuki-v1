@@ -17,6 +17,7 @@ Ryuki V1 is built on the work of everyone below. Their commit history is kept in
 - **[Darner](https://github.com/tyr0nsur/Darner)** and contributors (`GPL-3.0-or-later`) for DualSense HID, button prompts, `nv-profile`, HDR10, exposure, AMD `amdxc64` fixes, phone audio, direct mouse camera, and Z-ROX controller hold.
 - **[XCL](https://github.com/ivall/xcl)** by ivall and contributors (`GPL-2.0-only`) as behavioral reference.
 - **Sousa's larp** (v1.3.0 RC 5) and **Thanos Larp** (v5.5.1, `GPL-3.0`) for the XeSS frame generation integration `crates/larp-gpu/src/xefg.rs` is adapted from.
+- **[larp-more-better](https://git.gtahub.st/larp-more-better/larp-more-better)** (`GPL-3.0-or-later`) for the hair-shadow patch (`apps/larp/src/hair.rs`), the eased texture bias and the PS5 Pro settings list in the launcher's picture extras; comparing pictures with it showed the second texture bias larp left out.
 - **Intel XeSS SDK** (3.0.2): `libxess_fg.dll` and `libxell.dll` are Intel's, redistributed unmodified under Intel's licence (shipped beside them as `xess\LICENSE-Intel-XeSS.txt`); not under this project's licence.
 
 ### Community Contributors & Maintainers
