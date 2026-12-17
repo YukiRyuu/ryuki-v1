@@ -10,6 +10,8 @@ Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 [System.Windows.Forms.Application]::EnableVisualStyles()
 $app = 'Ryuki V1'
 function Show-Box($text, $buttons = 'OK', $icon = 'Information') {
+    # -DryRun: the text goes to the console and a question is answered Yes, so a test opens no window.
+    if ($DryRun) { Write-Host "[box] $($text -replace "`n+", ' ')"; return $(if ($buttons -eq 'YesNo') { 'Yes' } else { 'OK' }) }
     [System.Windows.Forms.MessageBox]::Show($text, $app, $buttons, $icon)
 }
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
@@ -19,8 +21,10 @@ $logs = Join-Path $here 'logs'
 $cache = Join-Path $here 'cache'
 $data = Join-Path $here 'data'
 
-# 1. Files from a downloaded zip are marked "from the internet": unmark ours.
-Get-ChildItem -LiteralPath $here -Recurse -File -ErrorAction SilentlyContinue | Unblock-File -ErrorAction SilentlyContinue
+# 1. Files from a downloaded zip are marked "from the internet": unmark ours. The program's files only (this folder and
+#    bin): the cache holds half a million files after some play (537,984 on 17 Dec), which made every start slow.
+Get-ChildItem -LiteralPath $here -File -ErrorAction SilentlyContinue | Unblock-File -ErrorAction SilentlyContinue
+if (Test-Path -LiteralPath $bin) { Get-ChildItem -LiteralPath $bin -Recurse -File -ErrorAction SilentlyContinue | Unblock-File -ErrorAction SilentlyContinue }
 
 # 2. The folder must be a normal, writable one (not inside the zip, not Program Files).
 try {
@@ -56,6 +60,7 @@ try {
         [pscustomobject]@{ Name = "$($p.DriverDesc)"; Bytes = [double]$m; Id = "$($p.MatchingDeviceId)" }
     } | Where-Object { $_.Bytes -gt 0 } | Sort-Object Bytes -Descending | Select-Object -First 1
 } catch { }
+$memKnown = [bool]$card   # Windows' fallback figure below stops at 4 GB, so it is not trusted for the low-memory warning
 if (-not $card) {
     $vc0 = Get-CimInstance Win32_VideoController -ErrorAction SilentlyContinue | Select-Object -First 1
     $card = [pscustomobject]@{ Name = "$($vc0.Name)"; Bytes = [double]$vc0.AdapterRAM; Id = "$($vc0.PNPDeviceID)" }
@@ -71,6 +76,7 @@ if ($env:LARP_CARD_TEST) {
     $card = [pscustomobject]@{ Name = $t[0]; Bytes = [double]$t[1] * 1GB; Id = $t[2] }
     $sw, $sh = $t[3] -split 'x' | ForEach-Object { [int]$_ }
     $threads = [int]$t[4]
+    $memKnown = $true
 }
 $gb = [math]::Round($card.Bytes / 1GB, 1)
 $name = $card.Name
@@ -109,14 +115,41 @@ $pictureNames = [ordered]@{
 }
 $renderNames = [ordered]@{
     'auto'        = 'Auto (by card)'
+    'native'      = 'Native: 100% (FSR as anti-aliasing; heaviest)'
     'quality'     = 'Quality: 67%'
     'balanced'    = 'Balanced: 58%'
     'performance' = 'Performance: 50%'
 }
+# Picture extras (2026-12-17), from larp-more-better (GPL-3.0-or-later) and its picture A/B on an RX 7900 XT
+# (lab\ab-looks-still.sh): none changes the frame rate by more than run-to-run noise but the PS5 Pro settings (-2 fps).
+$presetNames = [ordered]@{
+    'console' = 'Console: as the Picture choice above'
+    'pro'     = 'PS5 Pro: higher reflections, lighting and shadows (about 2 fps less; 16 GB+)'
+}
+$sharpNames = [ordered]@{
+    'console' = 'Console: as on Series X (sharpest; recommended)'
+    'soft'    = 'Softer: larp-more-better''s eased value (half as sharp)'
+    'off'     = 'Off: blurrier, as before 17 December'
+}
+# The game's own quality settings that larp-more-better's "PS5 Pro" preset raises over Series X: written into
+# data\7952987A\settings.ini (they have no switch of their own), and set back to default when Console is chosen again.
+$proSettings = [ordered]@{
+    lighting_quality = 'high'; particle_quality = 'high'; subsurface_scatter_quality = 'high'; fur_display_quality = 'high'
+    pom_quality = 'high'; shadow_alpha_shadow_quality = 'high'; shadow_grass_shadows = 'high'; shadow_long_shadows = 'on'
+    volumetrics_raymarch_resolution_unclamped = 'on'; bvh_quality = 'ultra'; rt_lod_light_shadows = 'on'
+    global_illumination_quality = 'high'; reflection_quality = 'high'; directional_screen_space_shadow_quality = '2'
+}
+# Under 6 GB (2026-12-17): a 4 GB RTX 3050 Laptop GPU used 4.3 GB at the lowest settings, 1 GB past what Windows
+# lets it use, and ran at about 12 fps. Such a card still gets the 8 GB setting; this says what to expect first.
+if ($memKnown -and $gb -lt 6) {
+    $a = Show-Box "Your graphics card has $gb GB of video memory. The game needs more than that, even with every setting at its lowest: a 4 GB card used about 1 GB more than it has and ran at about 12 fps, with long stutters.`n`nIf you go on, turn frame generation off in the next window: it needs video memory too.`n`nGo on anyway?" 'YesNo' 'Warning'
+    if ($a -ne 'Yes') { exit 0 }
+}
 
 # 6. Options: remembered in options.txt, changed in the window.
 $optFile = Join-Path $here 'options.txt'
-$opt = [ordered]@{ picture = 'auto'; render = 'auto'; framegen = 'on'; unlock = 'off'; panel = 'off'; windowed = 'off'; uhd = 'off'; hdr = 'off' }
+$opt = [ordered]@{ picture = 'auto'; render = 'auto'; framegen = 'on'; unlock = 'off'; panel = 'off'; windowed = 'off'; uhd = 'off'; hdr = 'off'
+    preset = 'console'; sharp = 'console'; aniso = 'off'; hair = 'off' }
 if (Test-Path -LiteralPath $optFile) {
     foreach ($line in Get-Content -LiteralPath $optFile) {
         if ($line -match '^\s*([a-z]+)\s*=\s*(\S+)\s*$' -and $opt.Contains($Matches[1])) { $opt[$Matches[1]] = $Matches[2] }
@@ -124,6 +157,9 @@ if (Test-Path -LiteralPath $optFile) {
 }
 if (-not $pictureNames.Contains($opt.picture)) { $opt.picture = 'auto' }
 if (-not $renderNames.Contains($opt.render)) { $opt.render = 'auto' }
+if (-not $presetNames.Contains($opt.preset)) { $opt.preset = 'console' }
+if (-not $sharpNames.Contains($opt.sharp)) { $opt.sharp = 'console' }
+$presetBefore = $opt.preset   # the PS5 Pro settings are taken out of settings.ini only when they were put in
 
 if (-not $NoWindow) {
     $form = New-Object System.Windows.Forms.Form
@@ -174,7 +210,7 @@ if (-not $NoWindow) {
     }
     $renBox = New-Group 'Render size (upscaled by FSR)'
     $combo = New-Object System.Windows.Forms.ComboBox
-    $combo.DropDownStyle = 'DropDownList'; $combo.Width = 300
+    $combo.DropDownStyle = 'DropDownList'; $combo.Width = 380
     foreach ($k in $renderNames.Keys) { [void]$combo.Items.Add($renderNames[$k]) }
     $combo.SelectedIndex = [array]::IndexOf(@($renderNames.Keys), $opt.render)
     $renBox.Controls.Add($combo)
@@ -190,6 +226,21 @@ if (-not $NoWindow) {
     $cWin = New-Check 'Play in a window instead of full screen' $opt.windowed
     $cUhd = New-Check '4K output (3840 x 2160; heavier, about a quarter fewer frames than 1440p)' $opt.uhd
     $cHdr = New-Check 'HDR (turn on Use HDR in Windows display settings first)' $opt.hdr
+
+    $extras = New-Group 'Picture extras (from larp-more-better)'
+    function New-Choice($title, $names, $value) {
+        $extras.Controls.Add((New-Label $title))
+        $c = New-Object System.Windows.Forms.ComboBox
+        $c.DropDownStyle = 'DropDownList'; $c.Width = 520; $c.Margin = New-Object System.Windows.Forms.Padding(3, 0, 3, 6)
+        foreach ($k in $names.Keys) { [void]$c.Items.Add($names[$k]) }
+        $c.SelectedIndex = [array]::IndexOf(@($names.Keys), $value)
+        $extras.Controls.Add($c); $c
+    }
+    $cPreset = New-Choice 'Game settings' $presetNames $opt.preset
+    $cSharp = New-Choice 'Texture sharpness' $sharpNames $opt.sharp
+    $more = $extras   # New-Check adds to $more
+    $cAniso = New-Check '16x texture filtering (no visible change in our test)' $opt.aniso
+    $cHair = New-Check 'Hair in the sun''s shadows (backlit hair no longer glows; game 1.0.2.1)' $opt.hair
 
     $buttons = New-Object System.Windows.Forms.FlowLayoutPanel
     $buttons.AutoSize = $true; $buttons.Margin = New-Object System.Windows.Forms.Padding(3, 12, 3, 3)
@@ -221,6 +272,10 @@ if (-not $NoWindow) {
     $opt.windowed = if ($cWin.Checked) { 'on' } else { 'off' }
     $opt.uhd = if ($cUhd.Checked) { 'on' } else { 'off' }
     $opt.hdr = if ($cHdr.Checked) { 'on' } else { 'off' }
+    $opt.preset = @($presetNames.Keys)[$cPreset.SelectedIndex]
+    $opt.sharp = @($sharpNames.Keys)[$cSharp.SelectedIndex]
+    $opt.aniso = if ($cAniso.Checked) { 'on' } else { 'off' }
+    $opt.hair = if ($cHair.Checked) { 'on' } else { 'off' }
     ($opt.Keys | ForEach-Object { "$_=$($opt[$_])" }) | Set-Content -LiteralPath $optFile -Encoding ascii
 }
 
@@ -229,6 +284,10 @@ $picture = $opt.picture
 if ($picture -eq 'auto') { $picture = $autoPicture }
 if ($picture -like 'x*' -and $gb -lt 13) {
     $a = Show-Box "Series X needs about 13.5 GB of video memory at 1440p; your card has $gb GB. It may stutter or crash.`n`nStart anyway?" 'YesNo' 'Warning'
+    if ($a -ne 'Yes') { exit 0 }
+}
+if ($opt.preset -eq 'pro' -and $gb -lt 15) {
+    $a = Show-Box "The PS5 Pro game settings are made for 16 GB of video memory or more; your card has $gb GB. They are heavier than Series X: it may stutter or crash.`n`nStart anyway?" 'YesNo' 'Warning'
     if ($a -ne 'Yes') { exit 0 }
 }
 function Get-Output([int]$want) {
@@ -260,7 +319,7 @@ if ($render -eq 'auto') {
     # A mid card on a 1080p output: 67% (1286x724), fewer pixels than its 58% at 1440p (1488x832).
     elseif ($tier -eq 'mid' -and $output -eq '1920x1080') { $render = 'quality' }
 }
-$scale = @{ quality = '0.67'; balanced = '0.58'; performance = '0.5' }[$render]
+$scale = @{ native = '1.0'; quality = '0.67'; balanced = '0.58'; performance = '0.5' }[$render]
 
 # 8. The game: asked once with a file picker, remembered in game-path.txt.
 function Find-Game($path) {
@@ -346,6 +405,11 @@ if ($family -eq 'RDNA 3' -or $family -eq 'RDNA 2') {
 }
 # Crash data costs about 4 fps; on only when asked for it (a file named crash-data.txt turns it on).
 if (Test-Path -LiteralPath (Join-Path $here 'crash-data.txt')) { $env:LARP_D3D12_DRED = '1' }
+# Picture extras. Texture sharpness: the game sets a second texture level bias for its upscaler (-1 at full render
+# size), which larp left out before 17 Dec; Console adds it as the console does, Softer eases it as larp-more-better.
+switch ($opt.sharp) { 'console' { $env:LARP_TEXTURE_BIAS = 'raw' } 'soft' { $env:LARP_TEXTURE_BIAS = 'auto' } }
+if ($opt.aniso -eq 'on') { $env:LARP_ANISO_16 = '1' }
+if ($opt.hair -eq 'on') { $env:LARP_HAIR_TILE_SHADOWS = '1' }
 
 # Starting game options (only if there are none yet; F10 in game changes them).
 $ini = Join-Path $data '7952987A\settings.ini'
@@ -353,8 +417,29 @@ if (-not (Test-Path -LiteralPath $ini)) {
     New-Item -ItemType Directory -Force (Split-Path -Parent $ini) | Out-Null
     @('[picture]', 'antilag2 = off', 'first_person = off', '[untested]', 'desired_fps = 60', 'rt_dynamic_shadows = on') | Set-Content -LiteralPath $ini -Encoding ascii
 }
+# Game settings: PS5 Pro writes its values into settings.ini; going back to Console sets them to default again.
+function Set-GameSettings($values) {
+    $lines = [System.Collections.Generic.List[string]]@(Get-Content -LiteralPath $ini)
+    foreach ($k in $values.Keys) {
+        $line = "$k = $($values[$k])"
+        $at = -1
+        for ($i = 0; $i -lt $lines.Count; $i++) { if ($lines[$i] -match "^\s*$k\s*=") { $at = $i; break } }
+        if ($at -ge 0) { $lines[$at] = $line; continue }
+        $section = -1
+        for ($i = 0; $i -lt $lines.Count; $i++) { if ($lines[$i].Trim() -eq '[untested]') { $section = $i; break } }
+        if ($section -lt 0) { $lines.Add('[untested]'); $section = $lines.Count - 1 }
+        $lines.Insert($section + 1, $line)
+    }
+    if ($DryRun) { Write-Host "[settings.ini] $(@($values.Keys | ForEach-Object { "$_ = $($values[$_])" }) -join ', ')"; return }
+    [System.IO.File]::WriteAllLines($ini, $lines)
+}
+if ($opt.preset -eq 'pro') { Set-GameSettings $proSettings }
+elseif ($presetBefore -eq 'pro') {
+    $back = [ordered]@{}; foreach ($k in $proSettings.Keys) { $back[$k] = 'default' }
+    Set-GameSettings $back
+}
 
-$summary = "card $name ($gb GB), picture $picture ($console, output $output, render $render $scale$(if ($textures) { ", textures $textures" })), frame generation $($opt.framegen), fps $(if ($opt.unlock -eq 'on') { 'unlocked' } else { '60' }), hdr $($opt.hdr)"
+$summary = "card $name ($gb GB), picture $picture ($console, output $output, render $render $scale$(if ($textures) { ", textures $textures" })), frame generation $($opt.framegen), fps $(if ($opt.unlock -eq 'on') { 'unlocked' } else { '60' }), hdr $($opt.hdr), game settings $($opt.preset), texture sharpness $($opt.sharp), 16x $($opt.aniso), hair shadows $($opt.hair)"
 $argsList = @('run', "`"$title`"", '--execute', '--console', $console, '--', '-skipToIIS')
 if ($DryRun) {
     Write-Host "would start: $summary"
