@@ -25,8 +25,32 @@ pub fn request(path: PathBuf) {
 
 /// The oldest path asked for, if any: one per present.
 pub(crate) fn take() -> Option<PathBuf> {
+    if let Some(path) = triggered() {
+        return Some(path);
+    }
     let mut pending = PENDING.lock().unwrap_or_else(|e| e.into_inner());
     (!pending.is_empty()).then(|| pending.remove(0))
+}
+
+/// (lab, 2026-12-17) `LARP_PHOTO_TRIGGER=<folder>`: a file named `photo` there, holding a file name, asks
+/// for a photo saved in that folder under that name (`.png` added; the file is removed). A scripted
+/// run's pictures at set times, of the game's own frame whatever window is in front
+/// (`lab\scripts\route-shots-lows.ps1 -Trigger`).
+fn triggered() -> Option<PathBuf> {
+    static DIR: std::sync::OnceLock<Option<PathBuf>> = std::sync::OnceLock::new();
+    let dir = DIR
+        .get_or_init(|| std::env::var_os("LARP_PHOTO_TRIGGER").filter(|v| !v.is_empty()).map(PathBuf::from))
+        .as_ref()?;
+    let file = dir.join("photo");
+    let name = std::fs::read_to_string(&file).ok()?;
+    std::fs::remove_file(&file).ok()?;
+    let name = name.trim();
+    if name.is_empty() || name.contains(['/', '\\', ':']) {
+        return None;
+    }
+    let path = dir.join(format!("{name}.png"));
+    tracing::info!(path = %path.display(), "photo: asked for by the trigger file");
+    Some(path)
 }
 
 /// How a read-back picture's pixels are laid out, for [`rgb_row`].
