@@ -38,6 +38,11 @@ If it crashes, a `Ryuki-logs-....zip` appears on your Desktop. Send it to us wit
 | Unlock fps above 60 | Experimental. The game itself runs faster than on a console |
 | 4K output | 3840 x 2160 output for 4K screens, about a quarter fewer frames than 1440p. Needs 12 GB+ |
 | HDR | For HDR screens. Turn on **Use HDR** in Windows display settings first |
+| Render size: Native 100% | Drawn at full size; FSR only smooths edges. Sharpest and heaviest |
+| Game settings: PS5 Pro | 14 of the game's own quality settings raised (reflections, lighting, global illumination, shadows). About 2 fps less; made for 16 GB cards. Console puts them back |
+| Texture sharpness | **Console** (default): textures as sharp as on the console; larp left out one of the game's texture settings before. **Softer**: halfway. **Off**: as before |
+| 16x texture filtering | Off by default; no visible change in our test |
+| Hair in the sun's shadows | Off by default; backlit hair no longer glows. Game version 1.0.2.1 only |
 
 Your choices are remembered in `Larp\options.txt`.
 
@@ -127,6 +132,7 @@ Ryuki V1 is mostly other people's work, put together, tuned and tested on RDNA 3
 - **Sousa** (SousaTrashBin/larp), for mesh shaders in waves of 32.
 - **iceboerg00/larp-amd** and its users, for the first RDNA 3 hang reports and leave-out fixes.
 - The **RX 7900 owners** who mapped the same GPU hang in LarpCity issue 4879 and jaxe issue 3.
+- **[larp-more-better](https://git.gtahub.st/larp-more-better/larp-more-better)**, for the hair-shadow patch, the eased texture bias and the PS5 Pro settings in the picture extras; comparing pictures with it showed the texture bias larp left out.
 - **cuddlyblanket** ([larp-frontier](https://git.gtahub.st/cuddlyblanket/larp-frontier), [larp-universalbenchmark](https://git.gtahub.st/cuddlyblanket/larp-universalbenchmark)), for the route benchmark every number above was measured with, and the shader research notes we used to pick shader settings.
 - **letilav0** ([VISE](https://github.com/letilav0/VISE), VI Script Extender), which runs that benchmark route in the game.
 - **AMD FidelityFX SDK** (FSR upscaling and frame generation), **NVIDIA Streamline** (DLSS frame generation on NVIDIA cards) and the **Microsoft D3D12 Agility SDK**.
