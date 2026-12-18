@@ -8,7 +8,7 @@ Changes since Ryuki V1.1 (17 December 2026). Measured on an RX 7900 XT unless sa
 
 - **Smoother 1% lows: mip drop hold** (`LARP_DROP_HOLD_MS`). After the game raises a texture to finer levels, its drops wait 2 seconds, so the streaming no longer flips levels back and forth every frame. Bench on the island road and the house: 1% lows up about 7 fps (house 34.5 -> 38-41), same average fps, same picture. On by default for cards with 12 GB or more; cards with less keep the old behaviour until it is tested there.
 - **F9 performance panel**, redrawn as a full panel of its own in the build's colour.
-- **New launcher window** in the F9 panel's colours: the everyday choices (picture, speed) first, the rest folded under "More options", and a plain-words tip on every choice (hover it). It passes the game exactly the same settings as before.
+- **New launcher window**: see-through and frosted on Windows 11 (a dark rounded panel on older Windows), in the F9 panel's colours. Picture and render size are tiles, frame generation and the fps panel are switches, the rest is folded under "More options", and every choice has a plain-words tip (hover it). It passes the game exactly the same settings as before.
 - **Fewer first-session stutters**: a new install keeps our play's pipelines loaded from its first session (the launcher ships the list of pipelines our play draws with).
 
 ### Fixed

@@ -183,181 +183,398 @@ if (-not $fgNames.Contains($opt.fgmethod)) { $opt.fgmethod = 'auto' }
 $presetBefore = $opt.preset   # the PS5 Pro settings are taken out of settings.ini only when they were put in
 
 if (-not $NoWindow) {
-    # The window in the F9 panel's colours: dark cards, accent #24c99d. The everyday choices first; the rest under
-    # "More options". Every choice has a plain-words tip (hover it).
-    $cBack = [System.Drawing.Color]::FromArgb(18, 20, 23); $cCard = [System.Drawing.Color]::FromArgb(30, 34, 38)
-    $cText = [System.Drawing.Color]::FromArgb(232, 234, 237); $cMuted = [System.Drawing.Color]::FromArgb(154, 160, 166)
-    $cAccent = [System.Drawing.Color]::FromArgb(36, 201, 157); $cEdge = [System.Drawing.Color]::FromArgb(48, 54, 60)
-    $fBody = New-Object System.Drawing.Font('Segoe UI', 10); $fSmall = New-Object System.Drawing.Font('Segoe UI', 9)
-    $fHead = New-Object System.Drawing.Font('Segoe UI Semibold', 11); $fTitle = New-Object System.Drawing.Font('Segoe UI Semibold', 18)
-    $tips = New-Object System.Windows.Forms.ToolTip
-    $tips.AutoPopDelay = 20000; $tips.InitialDelay = 300
-    $form = New-Object System.Windows.Forms.Form
-    $form.Text = $app
-    $form.AutoSize = $true
-    $form.AutoSizeMode = 'GrowAndShrink'
-    $form.FormBorderStyle = 'FixedSingle'
-    $form.MaximizeBox = $false
-    $form.StartPosition = 'CenterScreen'
-    $form.BackColor = $cBack; $form.ForeColor = $cText; $form.Font = $fBody
-    $form.Padding = New-Object System.Windows.Forms.Padding(18)
-    $form.TopMost = $true
-    # A dark title bar to match (Windows 10 2004 and later; older Windows keeps its own).
-    try {
-        Add-Type -Namespace Ryuki -Name Dwm -MemberDefinition '[DllImport("dwmapi.dll")] public static extern int DwmSetWindowAttribute(IntPtr h, int a, ref int v, int s);' -ErrorAction Stop
-        $form.Add_HandleCreated({ $v = 1; [void][Ryuki.Dwm]::DwmSetWindowAttribute($form.Handle, 20, [ref]$v, 4) })
-    } catch { }
-    $flow = New-Object System.Windows.Forms.FlowLayoutPanel
-    $flow.FlowDirection = 'TopDown'; $flow.AutoSize = $true; $flow.AutoSizeMode = 'GrowAndShrink'; $flow.WrapContents = $false
-    $form.Controls.Add($flow)
-    function New-Label($text, $font = $fBody, $color = $cText, [int]$left = 0) {
-        $l = New-Object System.Windows.Forms.Label
-        $l.Text = $text; $l.AutoSize = $true; $l.Font = $font; $l.ForeColor = $color
-        $l.MaximumSize = New-Object System.Drawing.Size(600, 0)
-        $l.Margin = New-Object System.Windows.Forms.Padding($left, 2, 3, 2)
-        $l
+    # The window (V1.3): WPF in the F9 panel's colours (#24c99d). Windows 11 gives it the system's frosted see-through
+    # background (acrylic); older Windows a dark rounded panel. Everyday choices first as tiles and switches, the rest
+    # under "More options"; every choice has a plain-words tip (hover it).
+    # Test hooks: RYUKI_SHOW_MORE opens "More options"; RYUKI_SNAPSHOT_BG (a picture) is drawn behind -Snapshot;
+    # RYUKI_SELFTEST reads the choices back without showing the window (with -DryRun: compare the settings).
+    Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase
+    [xml]$xaml = @'
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Width="800" SizeToContent="Height" WindowStartupLocation="CenterScreen" ResizeMode="NoResize"
+        Background="Transparent" Topmost="True" FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="13" Foreground="#E8EAED"
+        UseLayoutRounding="True" TextOptions.TextFormattingMode="Display">
+  <Window.Resources>
+    <Style TargetType="ToolTip">
+      <Setter Property="HasDropShadow" Value="False"/>
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ToolTip">
+        <Border Background="#F51E2226" BorderBrush="#8024C99D" BorderThickness="1" CornerRadius="8" Padding="11,8">
+          <ContentPresenter TextElement.Foreground="#E8EAED" TextElement.FontSize="12.5"/>
+        </Border>
+      </ControlTemplate></Setter.Value></Setter>
+    </Style>
+    <Style TargetType="ScrollBar">
+      <Setter Property="Width" Value="8"/>
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ScrollBar">
+        <Track x:Name="PART_Track" IsDirectionReversed="True">
+          <Track.Thumb><Thumb><Thumb.Template><ControlTemplate TargetType="Thumb">
+            <Border CornerRadius="4" Background="#45FFFFFF"/>
+          </ControlTemplate></Thumb.Template></Thumb></Track.Thumb>
+        </Track>
+      </ControlTemplate></Setter.Value></Setter>
+    </Style>
+    <Style x:Key="Tile" TargetType="RadioButton">
+      <Setter Property="Foreground" Value="#E8EAED"/>
+      <Setter Property="Margin" Value="0,0,8,8"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="RadioButton">
+        <Border x:Name="b" CornerRadius="10" Background="#12FFFFFF" BorderBrush="#24FFFFFF" BorderThickness="1" Padding="12,9">
+          <ContentPresenter/>
+        </Border>
+        <ControlTemplate.Triggers>
+          <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="Background" Value="#22FFFFFF"/></Trigger>
+          <Trigger Property="IsChecked" Value="True">
+            <Setter TargetName="b" Property="Background" Value="#3324C99D"/>
+            <Setter TargetName="b" Property="BorderBrush" Value="#24C99D"/>
+            <Setter Property="Foreground" Value="#6FEAC6"/>
+          </Trigger>
+          <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.38"/></Trigger>
+        </ControlTemplate.Triggers>
+      </ControlTemplate></Setter.Value></Setter>
+    </Style>
+    <Style x:Key="Switch" TargetType="CheckBox">
+      <Setter Property="Foreground" Value="#E8EAED"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Margin" Value="0,7,0,7"/>
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="CheckBox">
+        <Grid Background="Transparent">
+          <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+          <ContentPresenter VerticalAlignment="Center" Margin="0,0,18,0"/>
+          <Border x:Name="track" Grid.Column="1" Width="44" Height="24" CornerRadius="12" Background="#33FFFFFF" VerticalAlignment="Center">
+            <Ellipse x:Name="knob" Width="18" Height="18" Fill="#E8EAED" HorizontalAlignment="Left" Margin="3,0"/>
+          </Border>
+        </Grid>
+        <ControlTemplate.Triggers>
+          <Trigger Property="IsChecked" Value="True">
+            <Setter TargetName="track" Property="Background" Value="#24C99D"/>
+            <Setter TargetName="knob" Property="HorizontalAlignment" Value="Right"/>
+            <Setter TargetName="knob" Property="Fill" Value="#0B1512"/>
+          </Trigger>
+          <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="track" Property="Opacity" Value="0.85"/></Trigger>
+        </ControlTemplate.Triggers>
+      </ControlTemplate></Setter.Value></Setter>
+    </Style>
+    <Style x:Key="Primary" TargetType="Button">
+      <Setter Property="Foreground" Value="#0B1512"/>
+      <Setter Property="FontSize" Value="16"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+        <Border x:Name="b" CornerRadius="12" Background="#24C99D">
+          <Border.Effect><DropShadowEffect Color="#24C99D" BlurRadius="22" ShadowDepth="0" Opacity="0.45"/></Border.Effect>
+          <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+        </Border>
+        <ControlTemplate.Triggers>
+          <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="Background" Value="#43DDB4"/></Trigger>
+          <Trigger Property="IsPressed" Value="True"><Setter TargetName="b" Property="Background" Value="#1CA883"/></Trigger>
+        </ControlTemplate.Triggers>
+      </ControlTemplate></Setter.Value></Setter>
+    </Style>
+    <Style x:Key="Ghost" TargetType="Button">
+      <Setter Property="Foreground" Value="#E8EAED"/>
+      <Setter Property="FontSize" Value="14"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+        <Border x:Name="b" CornerRadius="12" Background="#10FFFFFF" BorderBrush="#33FFFFFF" BorderThickness="1">
+          <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+        </Border>
+        <ControlTemplate.Triggers>
+          <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="Background" Value="#24FFFFFF"/></Trigger>
+        </ControlTemplate.Triggers>
+      </ControlTemplate></Setter.Value></Setter>
+    </Style>
+    <Style x:Key="Link" TargetType="Button">
+      <Setter Property="Foreground" Value="#24C99D"/>
+      <Setter Property="FontSize" Value="13.5"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+        <Border x:Name="b" CornerRadius="8" Background="Transparent" Padding="10,6"><ContentPresenter/></Border>
+        <ControlTemplate.Triggers>
+          <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="Background" Value="#1424C99D"/></Trigger>
+        </ControlTemplate.Triggers>
+      </ControlTemplate></Setter.Value></Setter>
+    </Style>
+    <Style x:Key="Caption" TargetType="Button">
+      <Setter Property="Foreground" Value="#C8CCD0"/>
+      <Setter Property="Width" Value="46"/>
+      <Setter Property="Height" Value="34"/>
+      <Setter Property="FontFamily" Value="Segoe MDL2 Assets"/>
+      <Setter Property="FontSize" Value="10"/>
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+        <Border x:Name="b" Background="Transparent" CornerRadius="{TemplateBinding Tag}"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
+        <ControlTemplate.Triggers>
+          <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="Background" Value="#22FFFFFF"/></Trigger>
+        </ControlTemplate.Triggers>
+      </ControlTemplate></Setter.Value></Setter>
+    </Style>
+    <Style x:Key="Chip" TargetType="Border">
+      <Setter Property="CornerRadius" Value="11"/>
+      <Setter Property="Background" Value="#16FFFFFF"/>
+      <Setter Property="BorderBrush" Value="#1EFFFFFF"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="Padding" Value="10,3"/>
+      <Setter Property="Margin" Value="0,0,6,6"/>
+    </Style>
+    <Style x:Key="Section" TargetType="Border">
+      <Setter Property="CornerRadius" Value="14"/>
+      <Setter Property="Background" Value="#0DFFFFFF"/>
+      <Setter Property="BorderBrush" Value="#1CFFFFFF"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="Padding" Value="16,13,16,14"/>
+      <Setter Property="Margin" Value="0,0,0,12"/>
+    </Style>
+  </Window.Resources>
+  <Border x:Name="Root" CornerRadius="16" Background="#F2131518" BorderBrush="#5524C99D" BorderThickness="1">
+    <Grid>
+      <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+      <Grid x:Name="TitleBar" Background="Transparent" Height="34">
+        <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="20,0,0,0">
+          <Ellipse Width="8" Height="8" Fill="#24C99D" Margin="0,0,9,0"/>
+          <TextBlock x:Name="TitleText" Foreground="#9AA0A6" FontSize="12"/>
+        </StackPanel>
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top">
+          <Button x:Name="MinBtn" Style="{StaticResource Caption}" Content="&#xE921;" Tag="0"/>
+          <Button x:Name="CloseBtn" Style="{StaticResource Caption}" Content="&#xE8BB;" Tag="0,15,0,0"/>
+        </StackPanel>
+      </Grid>
+      <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Padding="24,2,24,0">
+        <StackPanel>
+          <Grid x:Name="Header" Background="Transparent">
+            <StackPanel>
+              <StackPanel Orientation="Horizontal">
+                <TextBlock Text="RYUKI" FontSize="32" FontWeight="Bold" Foreground="#24C99D" FontFamily="Segoe UI Variable Display, Segoe UI"/>
+                <TextBlock x:Name="Ver" FontSize="17" Foreground="#9AA0A6" VerticalAlignment="Bottom" Margin="10,0,0,6"/>
+              </StackPanel>
+              <TextBlock x:Name="Ready" FontSize="14" Margin="0,0,0,10" TextWrapping="Wrap"/>
+              <WrapPanel x:Name="Chips" Margin="0,0,0,10"/>
+            </StackPanel>
+          </Grid>
+          <Border Style="{StaticResource Section}">
+            <StackPanel x:Name="PicBody">
+              <DockPanel Margin="0,0,0,10">
+                <TextBlock x:Name="PicHint" DockPanel.Dock="Right" Foreground="#9AA0A6" FontSize="12" VerticalAlignment="Center"/>
+                <TextBlock Text="Picture" FontSize="16" FontWeight="SemiBold"/>
+              </DockPanel>
+            </StackPanel>
+          </Border>
+          <Border Style="{StaticResource Section}">
+            <StackPanel x:Name="SpeedBody">
+              <DockPanel Margin="0,0,0,10">
+                <TextBlock x:Name="SpeedHint" DockPanel.Dock="Right" Foreground="#9AA0A6" FontSize="12" VerticalAlignment="Center"/>
+                <TextBlock Text="Speed" FontSize="16" FontWeight="SemiBold"/>
+              </DockPanel>
+            </StackPanel>
+          </Border>
+          <Button x:Name="MoreBtn" Style="{StaticResource Link}" HorizontalAlignment="Left" Margin="-10,-4,0,6"/>
+          <Border x:Name="MoreCard" Style="{StaticResource Section}" Visibility="Collapsed">
+            <StackPanel x:Name="MoreBody">
+              <TextBlock Text="More options" FontSize="16" FontWeight="SemiBold"/>
+              <TextBlock Text="For when you know what you want. The defaults are fine for most people." Foreground="#9AA0A6" FontSize="12" Margin="0,2,0,4"/>
+            </StackPanel>
+          </Border>
+        </StackPanel>
+      </ScrollViewer>
+      <Grid Grid.Row="2" Margin="24,8,24,20">
+        <TextBlock x:Name="Foot" Foreground="#9AA0A6" FontSize="12" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,300,0"/>
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+          <Button x:Name="CancelBtn" Style="{StaticResource Ghost}" Content="Cancel" Width="110" Height="46" IsCancel="True" Margin="0,0,12,0"/>
+          <Button x:Name="PlayBtn" Style="{StaticResource Primary}" Content="&#x25B6;   Play" Width="170" Height="46" IsDefault="True"/>
+        </StackPanel>
+      </Grid>
+    </Grid>
+  </Border>
+</Window>
+'@
+    $win = [Windows.Markup.XamlReader]::Load((New-Object System.Xml.XmlNodeReader $xaml))
+    function Get-El($n) { $win.FindName($n) }
+    $brushes = New-Object System.Windows.Media.BrushConverter
+    $muted = $brushes.ConvertFromString('#9AA0A6')
+    function New-Text($text, [double]$size = 13, $brush = $null, [switch]$Bold) {
+        $t = New-Object System.Windows.Controls.TextBlock
+        $t.Text = $text; $t.FontSize = $size; $t.TextWrapping = 'Wrap'
+        if ($brush) { $t.Foreground = $brush }
+        if ($Bold) { $t.FontWeight = [System.Windows.FontWeights]::SemiBold }
+        $t
     }
-    # Header: the name in the accent colour, and what this PC is.
-    $flow.Controls.Add((New-Label $app $fTitle $cAccent))
-    $flow.Controls.Add((New-Label "$name  |  $gb GB video memory  |  screen ${sw} x ${sh}  |  $threads CPU threads" $fSmall $cMuted))
-    $note = New-Label "Already set up for this PC: just press Play. Hover any choice to see what it does." $fBody $cText
-    $note.Margin = New-Object System.Windows.Forms.Padding(0, 8, 3, 4)
-    $flow.Controls.Add($note)
-    function New-Group($title, $hint) {
-        $card = New-Object System.Windows.Forms.Panel
-        $card.BackColor = $cCard; $card.AutoSize = $true; $card.AutoSizeMode = 'GrowAndShrink'
-        $card.Padding = New-Object System.Windows.Forms.Padding(14, 10, 14, 12)
-        $card.Margin = New-Object System.Windows.Forms.Padding(0, 10, 0, 0)
-        $card.MinimumSize = New-Object System.Drawing.Size(620, 0)
-        $inner = New-Object System.Windows.Forms.FlowLayoutPanel
-        $inner.FlowDirection = 'TopDown'; $inner.AutoSize = $true; $inner.AutoSizeMode = 'GrowAndShrink'; $inner.WrapContents = $false
-        $inner.Controls.Add((New-Label $title $fHead $cAccent))
-        if ($hint) { $inner.Controls.Add((New-Label $hint $fSmall $cMuted)) }
-        $card.Controls.Add($inner)
-        $flow.Controls.Add($card)
-        $inner
+    function New-Tip($text) { $t = New-Text $text 12.5; $t.MaxWidth = 340; $t }
+    function Split-Name($text) {
+        if ($text -match '^(.*?): (.*)$') { return @($Matches[1], $Matches[2]) }
+        if ($text -match '^(.*?) \((.*)\)$') { return @($Matches[1], $Matches[2]) }
+        @($text, '')
     }
-    function Set-Dark($c) { $c.ForeColor = $cText; $c.BackColor = $cCard; $c.FlatStyle = 'Flat' }
-    function New-Combo($names, $value, $parent, $tip) {
-        $c = New-Object System.Windows.Forms.ComboBox
-        $c.DropDownStyle = 'DropDownList'; $c.Width = 588; $c.FlatStyle = 'Flat'
-        $c.BackColor = $cEdge; $c.ForeColor = $cText
-        # Drawn here: Windows paints a drop-down list white whatever its colour is set to.
-        $c.DrawMode = 'OwnerDrawFixed'; $c.ItemHeight = 24
-        $c.Add_DrawItem({
-            param($s, $e)
-            if ($e.Index -lt 0) { return }
-            $st = [int]$e.State
-            $hot = ($st -band 1) -and -not ($st -band 4096)   # selected in the open list, not the closed box
-            $bg = if ($hot) { $cAccent } else { $cEdge }
-            $fg = if ($hot) { [System.Drawing.Color]::FromArgb(10, 20, 16) } elseif ($s.Enabled) { $cText } else { $cMuted }
-            $b = New-Object System.Drawing.SolidBrush($bg); $e.Graphics.FillRectangle($b, $e.Bounds); $b.Dispose()
-            $r = New-Object System.Drawing.Rectangle(($e.Bounds.X + 6), $e.Bounds.Y, ($e.Bounds.Width - 6), $e.Bounds.Height)
-            [System.Windows.Forms.TextRenderer]::DrawText($e.Graphics, [string]$s.Items[$e.Index], $fBody, $r, $fg, [System.Windows.Forms.TextFormatFlags]'Left, VerticalCenter, EndEllipsis')
-        })
-        $c.Margin = New-Object System.Windows.Forms.Padding(3, 4, 3, 6)
-        foreach ($k in $names.Keys) { [void]$c.Items.Add($names[$k]) }
-        $c.SelectedIndex = [array]::IndexOf(@($names.Keys), $value)
-        if ($tip) { $tips.SetToolTip($c, $tip) }
-        $parent.Controls.Add($c); $c
+    function Add-Caption($parent, $text) {
+        $t = New-Text $text 12 $muted
+        $t.Margin = New-Object System.Windows.Thickness(0, 8, 0, 6)
+        [void]$parent.Children.Add($t)
     }
-    function New-Check($text, $on, $parent, $tip) {
-        $c = New-Object System.Windows.Forms.CheckBox
-        $c.Text = $text; $c.AutoSize = $true; $c.Checked = ($on -eq 'on'); Set-Dark $c
-        $c.FlatAppearance.CheckedBackColor = $cAccent; $c.FlatAppearance.BorderColor = $cMuted
-        $c.Margin = New-Object System.Windows.Forms.Padding(3, 4, 3, 2)
-        if ($tip) { $tips.SetToolTip($c, $tip) }
-        $parent.Controls.Add($c); $c
+    # A row of tiles (one choice of several): the name's part before ': ' as the title, the rest under it.
+    function Add-Tiles($parent, [int]$columns, $names, $value, $subs, $tip) {
+        $grid = New-Object System.Windows.Controls.Primitives.UniformGrid
+        $grid.Columns = $columns
+        $grid.Margin = New-Object System.Windows.Thickness(0, 0, -8, -8)
+        $group = [guid]::NewGuid().ToString()
+        foreach ($k in $names.Keys) {
+            $parts = Split-Name $names[$k]
+            $sub = if ($subs -and $subs.Contains($k)) { $subs[$k] } else { $parts[1] }
+            $rb = New-Object System.Windows.Controls.RadioButton
+            $rb.GroupName = $group; $rb.Tag = $k; $rb.Style = $win.FindResource('Tile'); $rb.IsChecked = ($k -eq $value)
+            $sp = New-Object System.Windows.Controls.StackPanel
+            [void]$sp.Children.Add((New-Text $parts[0] 14 -Bold))
+            if ($sub) { $s = New-Text $sub 12 $muted; $s.Margin = New-Object System.Windows.Thickness(0, 2, 0, 0); [void]$sp.Children.Add($s) }
+            $rb.Content = $sp
+            $rb.ToolTip = New-Tip $(if ($tip) { "$($names[$k])`n`n$tip" } else { $names[$k] })
+            [void]$grid.Children.Add($rb)
+        }
+        [void]$parent.Children.Add($grid)
+        $grid
     }
+    function Get-Picked($grid) { foreach ($c in $grid.Children) { if ($c.IsChecked) { return [string]$c.Tag } } }
+    # An on/off switch with a title and a line under it.
+    function Add-Switch($parent, $title, $sub, $on, $tip) {
+        $c = New-Object System.Windows.Controls.CheckBox
+        $c.Style = $win.FindResource('Switch'); $c.IsChecked = ($on -eq 'on')
+        $sp = New-Object System.Windows.Controls.StackPanel
+        [void]$sp.Children.Add((New-Text $title 14))
+        if ($sub) { [void]$sp.Children.Add((New-Text $sub 12 $muted)) }
+        $c.Content = $sp
+        if ($tip) { $c.ToolTip = New-Tip $tip }
+        [void]$parent.Children.Add($c)
+        $c
+    }
+    function Get-On($c) { if ($c.IsChecked) { 'on' } else { 'off' } }
 
-    # 1. Picture: what the game draws. Auto follows the card's video memory.
-    $picBox = New-Group 'Picture' "Auto picks for this PC: $($pictureNames[$autoPicture])"
-    $radios = @{}
-    foreach ($k in $pictureNames.Keys) {
-        $r = New-Object System.Windows.Forms.RadioButton
-        $r.Text = $pictureNames[$k]; $r.AutoSize = $true; $r.Tag = $k; Set-Dark $r
-        $r.FlatAppearance.CheckedBackColor = $cAccent
-        $r.Checked = ($k -eq $opt.picture)
-        $tips.SetToolTip($r, 'How much detail the game draws. Auto picks what your video memory can hold; lower it if the game stutters or textures go missing.')
-        $picBox.Controls.Add($r); $radios[$k] = $r
+    # Header: the name, and what this PC is.
+    (Get-El 'TitleText').Text = $app
+    (Get-El 'Ver').Text = ($app -replace '^Ryuki\s*', '')
+    (Get-El 'Ready').Text = 'Already set up for this PC: just press Play. Hover anything to see what it does.'
+    foreach ($chip in @($name, "$gb GB video memory", "${sw} x ${sh} screen", "$threads CPU threads")) {
+        $b = New-Object System.Windows.Controls.Border
+        $b.Style = $win.FindResource('Chip'); $b.Child = New-Text $chip 12
+        [void](Get-El 'Chips').Children.Add($b)
     }
-    # 2. Speed: render size and frame generation.
-    $speed = New-Group 'Speed' "Auto picks: render size $($renderNames[$autoRender]), frame generation $($fgShort[$autoFg])"
-    $speed.Controls.Add((New-Label 'Render size (smaller = faster, FSR sharpens it back up)' $fBody $cText))
-    $combo = New-Combo $renderNames $opt.render $speed 'The game is drawn at this size and FSR scales it to your screen. Smaller is faster but softer. Native: 100% is the sharpest.'
-    $cFg = New-Check 'Frame generation: about twice as many pictures on screen' $opt.framegen $speed 'Adds an in-between picture after each real one. Feels smoother on a high refresh screen; adds a little input delay.'
-    $cFgm = New-Combo $fgNames $opt.fgmethod $speed 'Which maker''s frame generation to use. Auto picks the one that looked cleanest on your kind of card.'
-    $cFgm.Margin = New-Object System.Windows.Forms.Padding(22, 2, 3, 6); $cFgm.Width = 566
-    $cFgm.Enabled = $cFg.Checked
-    $cFg.Add_CheckedChanged({ $cFgm.Enabled = $cFg.Checked })
-    $cPanel = New-Check 'Show the fps panel (F9 shows and hides it in game)' $opt.panel $speed 'A small panel with frames per second, CPU and GPU use. F9 turns it on and off while you play.'
-
+    # 1. Picture.
+    (Get-El 'PicHint').Text = "Auto picks: $((Split-Name $pictureNames[$autoPicture])[0])"
+    $picGrid = Add-Tiles (Get-El 'PicBody') 3 $pictureNames $opt.picture $null 'How much detail the game draws. Auto picks what your video memory can hold; pick a lighter one if the game stutters or textures go missing.'
+    # 2. Speed: render size, frame generation, the fps panel.
+    $speed = Get-El 'SpeedBody'
+    (Get-El 'SpeedHint').Text = "Auto picks: $((Split-Name $renderNames[$autoRender])[0]), $($fgShort[$autoFg])"
+    Add-Caption $speed 'Render size: smaller is faster; FSR sharpens it back up to your screen'
+    $renGrid = Add-Tiles $speed 5 $renderNames $opt.render $null 'The game is drawn at this size and FSR scales it up to your screen. Smaller is faster but softer.'
+    $cFg = Add-Switch $speed 'Frame generation' 'About twice as many pictures on screen; feels smoother' $opt.framegen 'Adds an in-between picture after each real one. Smoother on a high refresh screen; adds a little input delay.'
+    $cFg.Margin = New-Object System.Windows.Thickness(0, 14, 0, 8)
+    $fgSubs = [ordered]@{ auto = $fgShort[$autoFg]; xess = 'cleanest on fast turns'; fsr = 'lighter; can break up on fast turns'; dlss = 'RTX 40 / 50 only' }
+    $fgGrid = Add-Tiles $speed 4 $fgNames $opt.fgmethod $fgSubs $null
+    $fgGrid.IsEnabled = [bool]$cFg.IsChecked
+    $cFg.Add_Click({ $fgGrid.IsEnabled = [bool]$cFg.IsChecked })
+    $cPanel = Add-Switch $speed 'FPS panel' 'F9 shows and hides it while you play' $opt.panel 'A small panel with frames per second and CPU and GPU use.'
+    $cPanel.Margin = New-Object System.Windows.Thickness(0, 14, 0, 0)
     # 3. More options, folded away until asked for.
-    $toggle = New-Object System.Windows.Forms.Button
-    $toggle.Text = 'More options  ▾'; $toggle.AutoSize = $true; Set-Dark $toggle
-    $toggle.BackColor = $cBack; $toggle.ForeColor = $cAccent; $toggle.FlatAppearance.BorderSize = 0
-    $toggle.Margin = New-Object System.Windows.Forms.Padding(0, 8, 0, 0)
-    $flow.Controls.Add($toggle)
-    $more = New-Group 'More options' 'For when you know what you want. The defaults are fine for most people.'
-    $moreCard = $more.Parent
-    $cWin = New-Check 'Play in a window instead of full screen' $opt.windowed $more 'Useful for recording or a second screen.'
-    $cUhd = New-Check '4K output (3840 x 2160; about a quarter fewer frames than 1440p)' $opt.uhd $more 'For 4K screens. Heavier on the graphics card.'
-    $cHdr = New-Check 'HDR (turn on "Use HDR" in Windows display settings first)' $opt.hdr $more 'Brighter highlights on an HDR screen. Windows HDR must be on.'
-    $cUnlock = New-Check 'Unlock fps above 60 (experimental: the game runs faster than on a console)' $opt.unlock $more 'The game was made for 60. Above that some things may run too fast.'
-    $more.Controls.Add((New-Label 'Game settings' $fBody $cText 3))
-    $cPreset = New-Combo $presetNames $opt.preset $more 'The game''s own quality settings. PS5 Pro raises 14 of them (reflections, lighting, shadows): about 2 fps less, made for 16 GB cards.'
-    $more.Controls.Add((New-Label 'Texture sharpness' $fBody $cText 3))
-    $cSharp = New-Combo $sharpNames $opt.sharp $more 'Console: textures as sharp as on the console (recommended). Softer and Off blur them a little.'
-    $cAniso = New-Check '16x texture filtering (no visible change in our test)' $opt.aniso $more 'Sharper ground at a distance. We saw no difference; it does no harm.'
-    $cHair = New-Check 'Hair in the sun''s shadows (backlit hair no longer glows; game 1.0.2.1)' $opt.hair $more 'Fixes glowing hair against the sun. Only for game version 1.0.2.1.'
-    $moreCard.Visible = $false
-    $toggle.Add_Click({
-        $moreCard.Visible = -not $moreCard.Visible
-        $toggle.Text = if ($moreCard.Visible) { 'Fewer options  ▴' } else { 'More options  ▾' }
+    $more = Get-El 'MoreBody'
+    $cWin = Add-Switch $more 'Play in a window' 'Instead of full screen' $opt.windowed 'Useful for recording or a second screen.'
+    $cUhd = Add-Switch $more '4K output' '3840 x 2160; about a quarter fewer frames than 1440p' $opt.uhd 'For 4K screens. Heavier on the graphics card.'
+    $cHdr = Add-Switch $more 'HDR' 'Turn on "Use HDR" in Windows display settings first' $opt.hdr 'Brighter highlights on an HDR screen. Windows HDR must be on.'
+    $cUnlock = Add-Switch $more 'Unlock fps above 60' 'Experimental: the game runs faster than on a console' $opt.unlock 'The game was made for 60. Above that some things may run too fast.'
+    Add-Caption $more 'Game settings'
+    $presetGrid = Add-Tiles $more 2 $presetNames $opt.preset $null 'The game''s own quality settings.'
+    Add-Caption $more 'Texture sharpness'
+    $sharpGrid = Add-Tiles $more 3 $sharpNames $opt.sharp $null $null
+    $cAniso = Add-Switch $more '16x texture filtering' 'Sharper ground in the distance (no visible change in our test)' $opt.aniso 'It does no harm; we saw no difference.'
+    $cHair = Add-Switch $more 'Hair in the sun''s shadows' 'Backlit hair no longer glows; game version 1.0.2.1 only' $opt.hair 'Fixes glowing hair against the sun.'
+    $moreBtn = Get-El 'MoreBtn'; $moreCard = Get-El 'MoreCard'
+    $moreBtn.Content = "More options  $([char]0x25BE)"
+    $moreBtn.Add_Click({
+        $open = $moreCard.Visibility -ne 'Visible'
+        $moreCard.Visibility = if ($open) { 'Visible' } else { 'Collapsed' }
+        $moreBtn.Content = if ($open) { "Fewer options  $([char]0x25B4)" } else { "More options  $([char]0x25BE)" }
     })
+    if ($env:RYUKI_SHOW_MORE) { $moreCard.Visibility = 'Visible'; $moreBtn.Content = "Fewer options  $([char]0x25B4)" }
+    (Get-El 'Foot').Text = 'Your choices are remembered for next time. Saves are in Larp\data.'
+    # Buttons and dragging (the window draws its own title bar).
+    (Get-El 'PlayBtn').Add_Click({ $win.DialogResult = $true })
+    (Get-El 'CloseBtn').Add_Click({ $win.DialogResult = $false })
+    (Get-El 'MinBtn').Add_Click({ $win.WindowState = 'Minimized' })
+    foreach ($n in 'TitleBar', 'Header') { (Get-El $n).Add_MouseLeftButtonDown({ if ($_.ButtonState -eq 'Pressed') { $win.DragMove() } }) }
+    $win.Title = $app
+    $win.MaxHeight = [System.Windows.SystemParameters]::WorkArea.Height - 24
+    $root = Get-El 'Root'
 
-    # 4. Play.
-    $buttons = New-Object System.Windows.Forms.FlowLayoutPanel
-    $buttons.AutoSize = $true; $buttons.Margin = New-Object System.Windows.Forms.Padding(0, 14, 0, 0)
-    $play = New-Object System.Windows.Forms.Button
-    $play.Text = 'Play'; $play.Width = 200; $play.Height = 44; $play.DialogResult = 'OK'; $play.Margin = New-Object System.Windows.Forms.Padding(0)
-    $play.FlatStyle = 'Flat'; $play.FlatAppearance.BorderSize = 0; $play.BackColor = $cAccent
-    $play.ForeColor = [System.Drawing.Color]::FromArgb(10, 20, 16); $play.Font = New-Object System.Drawing.Font('Segoe UI Semibold', 13)
-    $cancel = New-Object System.Windows.Forms.Button
-    $cancel.Text = 'Cancel'; $cancel.Width = 110; $cancel.Height = 44; $cancel.DialogResult = 'Cancel'
-    Set-Dark $cancel; $cancel.BackColor = $cBack; $cancel.FlatAppearance.BorderColor = $cEdge
-    $cancel.Margin = New-Object System.Windows.Forms.Padding(10, 0, 0, 0)
-    $buttons.Controls.Add($play); $buttons.Controls.Add($cancel)
-    $flow.Controls.Add($buttons)
-    $flow.Controls.Add((New-Label 'Your choices are remembered for next time. Saves are in Larp\data.' $fSmall $cMuted))
-    $form.AcceptButton = $play
-    $form.CancelButton = $cancel
-    if ($env:RYUKI_SHOW_MORE) { $moreCard.Visible = $true }
     if ($Snapshot) {
-        $form.Add_Shown({
-            $form.Refresh()
-            $bmp = New-Object System.Drawing.Bitmap($form.Width, $form.Height)
-            $form.DrawToBitmap($bmp, (New-Object System.Drawing.Rectangle(0, 0, $form.Width, $form.Height)))
-            $bmp.Save($Snapshot, [System.Drawing.Imaging.ImageFormat]::Png)
-            $form.DialogResult = 'Cancel'
-        })
+        # A picture of the window over $env:RYUKI_SNAPSHOT_BG, frosted behind it as Windows 11 does it; not shown on screen.
+        $w = $win.Width
+        $win.Content = $null
+        $root.Background = $brushes.ConvertFromString('#B8131518')
+        $root.Measure((New-Object System.Windows.Size($w, [double]::PositiveInfinity)))
+        $h = [math]::Ceiling($root.DesiredSize.Height)
+        $stage = New-Object System.Windows.Controls.Grid
+        $stage.Width = $w + 120; $stage.Height = $h + 120; $stage.ClipToBounds = $true
+        $stage.Background = $brushes.ConvertFromString('#1B1F24')
+        if ($env:RYUKI_SNAPSHOT_BG -and (Test-Path -LiteralPath $env:RYUKI_SNAPSHOT_BG)) {
+            $bi = New-Object System.Windows.Media.Imaging.BitmapImage
+            $bi.BeginInit(); $bi.UriSource = [Uri]$env:RYUKI_SNAPSHOT_BG; $bi.CacheOption = 'OnLoad'; $bi.EndInit()
+            foreach ($frosted in $false, $true) {
+                $img = New-Object System.Windows.Controls.Image
+                $img.Source = $bi; $img.Stretch = 'UniformToFill'
+                if ($frosted) {
+                    $img.Effect = New-Object System.Windows.Media.Effects.BlurEffect -Property @{ Radius = 36 }
+                    $img.Clip = New-Object System.Windows.Media.RectangleGeometry((New-Object System.Windows.Rect(60, 60, $w, $h)), 16, 16)
+                }
+                [void]$stage.Children.Add($img)
+            }
+        }
+        $root.Width = $w; $root.Margin = New-Object System.Windows.Thickness(60); $root.VerticalAlignment = 'Top'; $root.HorizontalAlignment = 'Left'
+        [void]$stage.Children.Add($root)
+        $stage.Measure((New-Object System.Windows.Size($stage.Width, $stage.Height)))
+        $stage.Arrange((New-Object System.Windows.Rect(0, 0, $stage.Width, $stage.Height)))
+        $stage.UpdateLayout()
+        $rtb = New-Object System.Windows.Media.Imaging.RenderTargetBitmap([int]$stage.Width, [int]$stage.Height, 96, 96, [System.Windows.Media.PixelFormats]::Pbgra32)
+        $rtb.Render($stage)
+        $enc = New-Object System.Windows.Media.Imaging.PngBitmapEncoder
+        $enc.Frames.Add([System.Windows.Media.Imaging.BitmapFrame]::Create($rtb))
+        $fs = [IO.File]::Create($Snapshot); $enc.Save($fs); $fs.Close()
+        exit 0
     }
-    $answer = $form.ShowDialog()
-    if ($Snapshot) { exit 0 }
-    if ($answer -ne 'OK') { exit 0 }
-    foreach ($k in $radios.Keys) { if ($radios[$k].Checked) { $opt.picture = $k } }
-    $opt.render = @($renderNames.Keys)[$combo.SelectedIndex]
-    $opt.framegen = if ($cFg.Checked) { 'on' } else { 'off' }
-    $opt.fgmethod = @($fgNames.Keys)[$cFgm.SelectedIndex]
-    $opt.unlock = if ($cUnlock.Checked) { 'on' } else { 'off' }
-    $opt.panel = if ($cPanel.Checked) { 'on' } else { 'off' }
-    $opt.windowed = if ($cWin.Checked) { 'on' } else { 'off' }
-    $opt.uhd = if ($cUhd.Checked) { 'on' } else { 'off' }
-    $opt.hdr = if ($cHdr.Checked) { 'on' } else { 'off' }
-    $opt.preset = @($presetNames.Keys)[$cPreset.SelectedIndex]
-    $opt.sharp = @($sharpNames.Keys)[$cSharp.SelectedIndex]
-    $opt.aniso = if ($cAniso.Checked) { 'on' } else { 'off' }
-    $opt.hair = if ($cHair.Checked) { 'on' } else { 'off' }
+    # See-through: Windows 11 22H2 and later draw the system's acrylic behind the window (rounded by Windows); older
+    # Windows get the rounded dark panel as it is.
+    try { Add-Type -Namespace Ryuki -Name Dwm -MemberDefinition '[DllImport("dwmapi.dll")] public static extern int DwmSetWindowAttribute(IntPtr h, int a, ref int v, int s);' -ErrorAction Stop; $dwm = $true } catch { $dwm = $false }
+    $acrylic = $dwm -and [Environment]::OSVersion.Version.Build -ge 22621
+    if ($acrylic) {
+        $chrome = New-Object System.Windows.Shell.WindowChrome
+        $chrome.CaptionHeight = 0; $chrome.UseAeroCaptionButtons = $false
+        $chrome.GlassFrameThickness = New-Object System.Windows.Thickness(-1)
+        $chrome.ResizeBorderThickness = New-Object System.Windows.Thickness(0)
+        [System.Windows.Shell.WindowChrome]::SetWindowChrome($win, $chrome)
+        $root.CornerRadius = New-Object System.Windows.CornerRadius(0); $root.BorderThickness = New-Object System.Windows.Thickness(0)
+        $root.Background = $brushes.ConvertFromString('#A0131518')
+        (Get-El 'CloseBtn').Tag = New-Object System.Windows.CornerRadius(0)
+    } else {
+        $win.WindowStyle = 'None'; $win.AllowsTransparency = $true
+    }
+    $win.Add_SourceInitialized({
+        if (-not $dwm) { return }
+        $hwnd = (New-Object System.Windows.Interop.WindowInteropHelper($win)).Handle
+        $v = 1; [void][Ryuki.Dwm]::DwmSetWindowAttribute($hwnd, 20, [ref]$v, 4)        # dark frame
+        if ($acrylic) {
+            [System.Windows.Interop.HwndSource]::FromHwnd($hwnd).CompositionTarget.BackgroundColor = [System.Windows.Media.Colors]::Transparent
+            $v = 2; [void][Ryuki.Dwm]::DwmSetWindowAttribute($hwnd, 33, [ref]$v, 4)    # rounded corners
+            $v = 3; [void][Ryuki.Dwm]::DwmSetWindowAttribute($hwnd, 38, [ref]$v, 4)    # acrylic backdrop
+        }
+    })
+    $answer = if ($env:RYUKI_SELFTEST) { $true } else { $win.ShowDialog() }
+    if (-not $answer) { exit 0 }
+    $opt.picture = Get-Picked $picGrid
+    $opt.render = Get-Picked $renGrid
+    $opt.framegen = Get-On $cFg
+    $opt.fgmethod = Get-Picked $fgGrid
+    $opt.unlock = Get-On $cUnlock
+    $opt.panel = Get-On $cPanel
+    $opt.windowed = Get-On $cWin
+    $opt.uhd = Get-On $cUhd
+    $opt.hdr = Get-On $cHdr
+    $opt.preset = Get-Picked $presetGrid
+    $opt.sharp = Get-Picked $sharpGrid
+    $opt.aniso = Get-On $cAniso
+    $opt.hair = Get-On $cHair
     ($opt.Keys | ForEach-Object { "$_=$($opt[$_])" }) | Set-Content -LiteralPath $optFile -Encoding ascii
 }
 
