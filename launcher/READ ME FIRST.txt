@@ -1,5 +1,5 @@
-RYUKI V1 - HOW TO PLAY (version of 16 December 2026)
-=========================================================
+RYUKI V1.3 - HOW TO PLAY (version of 18 December 2026)
+======================================================
 
 You need: Windows 10 or 11, a graphics card with 8 GB of video memory or more (AMD or NVIDIA),
 and your own copy of the game (the folder with game_scarlett_master.exe).
@@ -9,33 +9,58 @@ settings for your card, but you're among the first to try them, so please tell u
 1. Unzip
    Right-click the zip > Extract All... and pick a normal folder, for example D:\Games\Ryuki.
    (Not "Program Files". Don't start it from inside the zip.)
-   Updating from the 14 December version? Copy your old Larp\data folder (your saves) into
-   the new Larp folder. The first start is long again: the graphics are built anew.
+   Updating from an older version? Copy your old Larp\data folder (your saves) into
+   the new Larp folder. The first start may be long again while the graphics are built anew.
 
 2. Start
    Double-click PLAY.cmd.
    If Windows says "Windows protected your PC": click "More info", then "Run anyway".
 
 3. Pick your options
-   A small window shows your card and its options. "Auto" picks for your card; just click Play.
-   Your choices are remembered for next time; the window comes up at every start, so you can
-   change them whenever you like.
+   The Ryuki window shows your PC and its choices. "Auto" has already picked for your card:
+   just click Play. Hover any choice to see what it does. Picture and Speed are shown first;
+   the rest is under "More options". Your choices are remembered for next time; the window
+   comes up at every start, so you can change them whenever you like.
 
    Picture:
      Series X, 1440p   best picture; needs 16 GB of video memory or more
+     Series X, 1080p   best picture, faster; for 16 GB cards that aren't among the fastest
      Series S, 1440p   lighter textures and effects; 10-12 GB cards
-     Series S, 1080p   faster; for weaker cards
+     Series S, 1080p   faster; for weaker 10-12 GB cards
      8 GB card         Series S, 1080p, smaller render size and textures. Experimental:
                        some textures are missing or wrong, and it may stutter.
+   Auto only gives up picture quality (Series S, smaller textures) when your card's video memory
+   needs it; a slower card gets a smaller output and render size instead.
    Render size: how big the picture is drawn before FSR enlarges it. Smaller is faster and softer.
    Frame generation: shows about twice as many pictures. Keep it on unless it bothers you.
-   It's Intel XeSS frame generation on RX 6000 and RX 7000 cards (in bin\xess): it keeps the
-   character clean on fast mouse turns. AMD FSR's on RX 9000; DLSS's on NVIDIA (bin\streamline).
+   Frame generation method: Auto picks by card: Intel XeSS frame generation
+   (in bin\xess) on RX 6000 and RX 7000 cards, as it keeps the character clean on fast mouse
+   turns; AMD FSR frame generation on RX 9000 cards; DLSS frame generation on RTX 40 and 50
+   cards (through NVIDIA Streamline, in bin\streamline); AMD FSR on older NVIDIA cards. You can also pick Intel XeSS, AMD FSR or
+   NVIDIA DLSS yourself (DLSS works on RTX 40 and 50 cards only). AMD FSR gives a few more real
+   frames but can break up around the character on fast mouse turns on RX 6000 / RX 7000.
+   FPS panel: frames per second and CPU / GPU use (F9 shows and hides it in game).
+   Play in a window: instead of full screen.
    Unlock fps above 60: experimental. The game itself runs faster than on a console.
    4K output: the picture is made at 3840 x 2160 (for 4K screens). About a quarter fewer
    frames than 1440p; needs 12 GB+ of video memory.
    HDR: for HDR screens. Turn on "Use HDR" in Windows (Settings > System > Display) first;
    without it the game shows in normal colours.
+   Render size "Native: 100%": the picture is drawn at full size and FSR only smooths edges.
+   Sharpest and heaviest.
+
+   Picture extras (ideas from the larp-more-better build):
+     Game settings      Console: as the Picture choice. PS5 Pro: 14 of the game's own quality
+                        settings raised (reflections, lighting, global illumination, shadows).
+                        About 2 fps less on an RX 7900 XT; made for 16 GB cards. Going back to
+                        Console puts those settings back as they were.
+     Texture sharpness  Console (on by default): textures as sharp as on the console. Earlier
+                        versions left out one of the game's texture settings, so roads, walls
+                        and ground looked softer. No fps or video memory cost in our test.
+                        Softer: halfway. Off: as in Ryuki V1.
+     16x texture filtering   off by default; we saw no difference, but you can try it.
+     Hair in the sun's shadows   off by default; backlit hair no longer glows.
+                        Works on game version 1.0.2.1 only (it does nothing on others).
 
 4. Pick the game (first time only)
    A window opens: go to your game folder and pick game_scarlett_master.exe.
@@ -47,6 +72,8 @@ settings for your card, but you're among the first to try them, so please tell u
 6. Play
    Keep the black window open while you play; it closes by itself.
    In game: F9 shows or hides the fps panel, F10 opens the settings menu.
+   Photos you take in the game (phone camera, Photo Studio) are saved as PNG files in
+   your Pictures folder, in "GTA VI Photos".
 
 If something goes wrong
    A message tells you what happened, and a file named Ryuki-logs-....zip appears on
@@ -57,4 +84,5 @@ PLAY.cmd again.
 
 Your saves are in the Larp\data folder. Keep it when you update to a newer version.
 
+What's new in V1.3 (smoother 1% lows, the new window, NVIDIA fixes): CHANGELOG.md.
 More details (for technical people): README.md (on the GitHub page)
