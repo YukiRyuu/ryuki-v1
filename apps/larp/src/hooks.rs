@@ -3009,3 +3009,114 @@ mod tests {
         }
     }
 }
+
+/// `LARP_DROP_HOLD_MS=<ms>` (the play launcher sets 1000): a mip slot's drop (a request for fewer levels than it
+/// holds) is not eligible for `ms` after a raise of it (a request for more levels) passed, unless forced: the title
+/// asks again at a later tick. Its level targets flip finer and coarser within a second (about 25 band changes each
+/// way a frame at the bench route's house entry), and every flip costs a new mip handle and slot remakes in the layer
+/// on the submitting thread. Only drops are held: a texture keeps its finer levels a little longer, never fewer.
+/// Bench A/B 2026-12-18 (off/on/on/off): house 1% low 34.5 -> 38.1 fps, route 38.7 -> 41.7, worst frame 49.5 ->
+/// 39.5 ms, average unchanged, picture the same (lab\tracy\house-entry\RESULTS-house-entry.md). Off without the
+/// setting; not in diagnostics builds (`mip_counts` detours the same function).
+static DROP_HOLD_ORIGINAL: AtomicUsize = AtomicUsize::new(0);
+static DROP_HOLD_MS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+/// `g_tex_mip_slots`, the pointer to the 16-byte slots (absolute).
+static DROP_HOLD_SLOTS: AtomicUsize = AtomicUsize::new(0);
+/// Per mip slot index: when a raise last passed (ms since the start, + 1; 0 never).
+static RAISED: [std::sync::atomic::AtomicU64; 65536] = [const { std::sync::atomic::AtomicU64::new(0) }; 65536];
+/// Since the last line: calls, raises, drops, same, drops held, forced drops passed.
+static HOLD_C: [std::sync::atomic::AtomicU64; 6] = [const { std::sync::atomic::AtomicU64::new(0) }; 6];
+
+fn hold_now_ms() -> u64 {
+    static START: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+    START.get_or_init(std::time::Instant::now).elapsed().as_millis() as u64 + 1
+}
+
+/// In place of `tex_mip_request_eligible_q(class, slot, job, target, force)` with `LARP_DROP_HOLD_MS`.
+extern "system" fn hold_eligible(class: u64, slot: u64, job: u64, target: u64, force: u64) -> u64 {
+    use std::sync::atomic::Ordering::Relaxed;
+    // SAFETY: the function as it was (`drop_hold`).
+    let original: extern "system" fn(u64, u64, u64, u64, u64) -> u64 =
+        unsafe { std::mem::transmute(DROP_HOLD_ORIGINAL.load(Ordering::Acquire)) };
+    let index = slot as u16 as usize;
+    let target_arg = target;
+    let target = target as u8;
+    let forced = force as u8 != 0;
+    let slots = DROP_HOLD_SLOTS.load(Relaxed);
+    // SAFETY: the title's slot array pointer and, when set, its slot (the index is the title's own), read in its
+    // own call.
+    let resident = unsafe {
+        let base = (slots as *const usize).read_volatile();
+        (base != 0).then(|| ((base + 16 * index + 14) as *const u8).read_volatile())
+    };
+    HOLD_C[0].fetch_add(1, Relaxed);
+    let now = hold_now_ms();
+    match resident {
+        Some(r) if target < r => {
+            HOLD_C[2].fetch_add(1, Relaxed);
+            let raised = RAISED[index].load(Relaxed);
+            if raised != 0 && now < raised + DROP_HOLD_MS.load(Relaxed) {
+                if !forced {
+                    HOLD_C[4].fetch_add(1, Relaxed);
+                    hold_line(now);
+                    return 0;
+                }
+                HOLD_C[5].fetch_add(1, Relaxed);
+            }
+        }
+        Some(r) if target > r => {
+            HOLD_C[1].fetch_add(1, Relaxed);
+        }
+        _ => {
+            HOLD_C[3].fetch_add(1, Relaxed);
+        }
+    }
+    let result = original(class, slot, job, target_arg, force);
+    if result as u8 != 0 && resident.is_some_and(|r| target > r) {
+        RAISED[index].store(now, Relaxed);
+    }
+    hold_line(now);
+    result
+}
+
+fn hold_line(now: u64) {
+    use std::sync::atomic::Ordering::Relaxed;
+    static LAST: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let last = LAST.load(Relaxed);
+    if now < last + 10_000 || LAST.compare_exchange(last, now, Relaxed, Relaxed).is_err() {
+        return;
+    }
+    let c: Vec<u64> = HOLD_C.iter().map(|c| c.swap(0, Relaxed)).collect();
+    tracing::info!(
+        "mip drop hold (LARP_DROP_HOLD_MS={}) over the last 10 s: eligibility asks {}, raises {}, drops {}, other {}; drops held {}, forced drops passed in the hold {}",
+        DROP_HOLD_MS.load(Relaxed),
+        c[0],
+        c[1],
+        c[2],
+        c[3],
+        c[4],
+        c[5]
+    );
+}
+
+/// With `LARP_DROP_HOLD_MS` set: detours `tex_mip_request_eligible_q` in the image at `base` (a build we have it
+/// for). Call before the title runs.
+#[cfg(not(feature = "diagnostics"))]
+pub fn drop_hold(blake3_hex: &str, base: usize) {
+    let ms = std::env::var("LARP_DROP_HOLD_MS").ok().and_then(|v| v.trim().parse::<u64>().ok()).unwrap_or(0);
+    if ms == 0 {
+        return;
+    }
+    let Some(m) = larp_game::hooks::hooks(blake3_hex).and_then(|h| h.mip_counts) else {
+        tracing::warn!("mip drop hold: no hook for this build; LARP_DROP_HOLD_MS ignored");
+        return;
+    };
+    DROP_HOLD_MS.store(ms, Ordering::Relaxed);
+    DROP_HOLD_SLOTS.store(base + m.slots, Ordering::Relaxed);
+    let f = &m.eligible;
+    // SAFETY: the table is for this exact image (its hash), mapped at `base`, and no title code runs yet.
+    match unsafe { larp_loader::detour(base + f.rva, f.entry, f.rip_relative, hold_eligible as *const () as usize, &DROP_HOLD_ORIGINAL) } {
+        Ok(()) => tracing::info!("mip drop hold: a slot's drop waits {ms} ms after a raise of it (LARP_DROP_HOLD_MS)"),
+        Err(e) => tracing::warn!("mip drop hold: tex_mip_request_eligible_q not detoured: {e}"),
+    }
+}
