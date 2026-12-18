@@ -1,4 +1,4 @@
-RYUKI V1.3 - HOW TO PLAY (version of 18 December 2026)
+RYUKI V1.3.1 - HOW TO PLAY (version of 18 December 2026)
 ======================================================
 
 You need: Windows 10 or 11, a graphics card with 8 GB of video memory or more (AMD or NVIDIA),
@@ -31,7 +31,7 @@ settings for your card, but you're among the first to try them, so please tell u
                        some textures are missing or wrong, and it may stutter.
    Auto only gives up picture quality (Series S, smaller textures) when your card's video memory
    needs it; a slower card gets a smaller output and render size instead.
-   Render size: how big the picture is drawn before FSR enlarges it. Smaller is faster and softer.
+   Render size: how big the picture is drawn before DLSS (RTX cards) or FSR enlarges it. Smaller is faster and softer.
    Frame generation: shows about twice as many pictures. Keep it on unless it bothers you.
    Frame generation method: Auto picks by card: Intel XeSS frame generation
    (in bin\xess) on RX 6000 and RX 7000 cards, as it keeps the character clean on fast mouse
@@ -84,5 +84,5 @@ PLAY.cmd again.
 
 Your saves are in the Larp\data folder. Keep it when you update to a newer version.
 
-What's new in V1.3 (smoother 1% lows, the new window, NVIDIA fixes): CHANGELOG.md.
+What's new in V1.3.1 (DLSS upscaling on RTX cards, easier-to-read window) and V1.3: CHANGELOG.md.
 More details (for technical people): README.md (on the GitHub page)

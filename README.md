@@ -1,4 +1,4 @@
-# Ryuki V1.3
+# Ryuki V1.3.1
 
 A build of **larp**, a compatibility layer that runs an Xbox Series title on Windows from files you supply, tuned and tested on an **AMD RX 7900 XT (RDNA 3)**. It's the build we play: sessions of 10+ hours without a crash.
 
@@ -6,13 +6,15 @@ A build of **larp**, a compatibility layer that runs an Xbox Series title on Win
 
 Ryuki V1 stands on the work of the larp community and many upstream projects: see [Credits](#credits) and [CREDITS.md](CREDITS.md).
 
+**New in V1.3.1:** NVIDIA RTX cards upscale with DLSS (the V1.3 zip lacked NVIDIA's upscaler and fell back to FSR), and the launcher's text is easier to read.
+
 **New in V1.3:** smoother 1% lows (a texture streaming fix, on for cards with 12 GB or more), a new F9 performance panel, NVIDIA fixes (no dark streaks on characters, DLSS frame generation only on RTX 40 and 50) and fewer first-session stutters. Everything that changed is in [CHANGELOG.md](CHANGELOG.md).
 
 ---
 
 ## Just want to play? (no building)
 
-1. Go to **[Releases](../../releases)** and download the zip of the latest release (`Ryuki-V1.3-....zip`).
+1. Go to **[Releases](../../releases)** and download the zip of the latest release (`Ryuki-V1.3.1-....zip`).
 2. Right-click it, **Extract All…**, and pick a normal folder, for example `D:\Games\Ryuki`. Don't use Program Files, and don't start it from inside the zip.
 3. Double-click **`PLAY.cmd`**. If Windows says "Windows protected your PC", click **More info**, then **Run anyway**.
 4. The Ryuki window opens and shows your PC. **Auto** has already picked settings for your card, so you can just click **Play**. Hover any choice to see what it does.
@@ -94,7 +96,7 @@ The graphics card is the limit (98–100% busy).
 - **Mip drop hold** (`LARP_DROP_HOLD_MS=2000`): on cards with 12 GB or more. A texture's finer levels are kept 2 s after the game raised them, so streaming stops flipping them back and forth (smoother 1% lows).
 - **NVIDIA**: shaders keep 32-bit maths for 16-bit values (`LARP_NATIVE_F16=0`; with native 16-bit maths the driver refused 40 shaders on an RTX 3060).
 - **First session**: the pipelines our own play draws with are kept loaded from a new install's first start (`launcher/pipeline-seed`), so fewer stutters the first time through.
-- Upscaling uses AMD FSR, which also works on NVIDIA cards. Frame generation (Auto; the options window can pick another): Intel XeSS's on RX 6000 / RX 7000 (`bin\xess`; FSR's broke up around the character on fast mouse turns), AMD FSR's on RX 9000, DLSS's through NVIDIA Streamline on RTX 40 / 50 (`bin\streamline`), AMD FSR's on older NVIDIA cards.
+- Upscaling: NVIDIA DLSS on RTX cards (`bin\dlss`, V1.3.1), AMD FSR on every other card. Frame generation (Auto; the options window can pick another): Intel XeSS's on RX 6000 / RX 7000 (`bin\xess`; FSR's broke up around the character on fast mouse turns), AMD FSR's on RX 9000, DLSS's through NVIDIA Streamline on RTX 40 / 50 (`bin\streamline`), AMD FSR's on older NVIDIA cards.
 
 `play-ryuki-v1.ps1 -DryRun` prints the settings it would use without starting the game.
 
@@ -119,7 +121,7 @@ The first build takes about 5–10 minutes. To play your own build, take a relea
 - `Larp\bin\larp.exe` with `target\release\larp.exe`
 - `Larp\bin\shader-replace\` with `target\shader-replace\`
 
-The `bin\fsr` (AMD FidelityFX), `bin\streamline` (NVIDIA Streamline 2.14.16) and `bin\D3D12` (Microsoft D3D12 Agility SDK) files aren't built from source; keep the ones in the release zip.
+The `bin\fsr` (AMD FidelityFX), `bin\dlss` (NVIDIA DLSS 310.9.16), `bin\streamline` (NVIDIA Streamline 2.14.16) and `bin\D3D12` (Microsoft D3D12 Agility SDK) files aren't built from source; keep the ones in the release zip.
 
 ### Repository layout
 
@@ -149,10 +151,10 @@ Ryuki V1 is mostly other people's work, put together, tuned and tested on RDNA 3
 - **[larp-more-better](https://git.gtahub.st/larp-more-better/larp-more-better)**, for the hair-shadow patch, the eased texture bias and the PS5 Pro settings in the picture extras; comparing pictures with it showed the texture bias larp left out.
 - **cuddlyblanket** ([larp-frontier](https://git.gtahub.st/cuddlyblanket/larp-frontier), [larp-universalbenchmark](https://git.gtahub.st/cuddlyblanket/larp-universalbenchmark)), for the route benchmark every number above was measured with, and the shader research notes we used to pick shader settings.
 - **letilav0** ([VISE](https://github.com/letilav0/VISE), VI Script Extender), which runs that benchmark route in the game.
-- **AMD FidelityFX SDK** (FSR upscaling and frame generation), **NVIDIA Streamline** (DLSS frame generation on NVIDIA cards) and the **Microsoft D3D12 Agility SDK**.
+- **AMD FidelityFX SDK** (FSR upscaling and frame generation), **NVIDIA DLSS** (upscaling on RTX cards), **NVIDIA Streamline** (DLSS frame generation on NVIDIA cards) and the **Microsoft D3D12 Agility SDK**.
 
 **Our own part:** choosing and porting these changes; frame generation beside the next frame (`LARP_FG_ASYNC`); HDR with frame generation (the HUD layer kept out of generated frames); heaps made one at a time against long freezes; audio decoding on its own thread; the hitch recorder; shader settings chosen with AMD's shader analyzer (plain multiply, loop folding for 23 heavy shaders); the per-card launcher; the mip drop hold against streaming hitches (V1.3); the see-through launcher window (V1.3); and the RDNA 3 GPU-hang hunt that found the left-out mesh shaders. Every setting was tested with A/B runs on our card.
 
 ## License
 
-GPL-3.0-or-later. See [LICENSE](LICENSE). AMD FidelityFX, NVIDIA Streamline and Microsoft D3D12 Agility SDK files in the release zip come with their own licenses beside them.
+GPL-3.0-or-later. See [LICENSE](LICENSE). AMD FidelityFX, NVIDIA DLSS, NVIDIA Streamline and Microsoft D3D12 Agility SDK files in the release zip come with their own licenses beside them.

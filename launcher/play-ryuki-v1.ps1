@@ -1,4 +1,4 @@
-﻿# Ryuki V1.3 launcher (larp-based). Start it with "PLAY.cmd".
+﻿# Ryuki V1.3.1 launcher (larp-based). Start it with "PLAY.cmd".
 # It checks your PC, shows a small options window (your choices are remembered in options.txt),
 # asks for the game once, and makes a log zip on your Desktop if something goes wrong.
 #
@@ -8,7 +8,7 @@ param([switch]$DryRun, [switch]$NoWindow, [string]$Snapshot = '')
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 [System.Windows.Forms.Application]::EnableVisualStyles()
-$app = 'Ryuki V1.3'
+$app = 'Ryuki V1.3.1'
 function Show-Box($text, $buttons = 'OK', $icon = 'Information') {
     # -DryRun: the text goes to the console and a question is answered Yes, so a test opens no window.
     if ($DryRun) { Write-Host "[box] $($text -replace "`n+", ' ')"; return $(if ($buttons -eq 'YesNo') { 'Yes' } else { 'OK' }) }
@@ -115,7 +115,7 @@ $pictureNames = [ordered]@{
 }
 $renderNames = [ordered]@{
     'auto'        = 'Auto (by card)'
-    'native'      = 'Native: 100% (FSR as anti-aliasing; heaviest)'
+    'native'      = 'Native: 100% (anti-aliasing only; heaviest)'
     'quality'     = 'Quality: 67%'
     'balanced'    = 'Balanced: 58%'
     'performance' = 'Performance: 50%'
@@ -459,7 +459,8 @@ if (-not $NoWindow) {
     # 2. Speed: render size, frame generation, the fps panel.
     $speed = Get-El 'SpeedBody'
     (Get-El 'SpeedHint').Text = "Auto picks: $((Split-Name $renderNames[$autoRender])[0]), $($fgShort[$autoFg])"
-    Add-Caption $speed 'Render size: smaller is faster; FSR sharpens it back up to your screen'
+    $upName = if ($maker -eq 'NVIDIA' -and $name -match 'RTX') { 'DLSS' } else { 'FSR' }   # RTX cards upscale with DLSS (bin\dlss)
+    Add-Caption $speed "Render size: smaller is faster; $upName sharpens it back up to your screen"
     $renGrid = Add-Tiles $speed 5 $renderNames $opt.render $null 'The game is drawn at this size and FSR scales it up to your screen. Smaller is faster but softer.'
     $cFg = Add-Switch $speed 'Frame generation' 'About twice as many pictures on screen; feels smoother' $opt.framegen 'Adds an in-between picture after each real one. Smoother on a high refresh screen; adds a little input delay.'
     $cFg.Margin = New-Object System.Windows.Thickness(0, 14, 0, 8)
@@ -811,7 +812,7 @@ if (Test-Path -LiteralPath $log) {
     Move-Item -LiteralPath $log -Destination (Join-Path $logs ('play-' + (Get-Item -LiteralPath $log).LastWriteTime.ToString('yyyy-MM-dd_HHmm') + '.log')) -Force
 }
 Set-Location $here
-Write-Host "Ryuki V1.3 is running. Keep this window open; it closes by itself."
+Write-Host "Ryuki V1.3.1 is running. Keep this window open; it closes by itself."
 Write-Host $summary
 Write-Host "Game: $title"
 $p = Start-Process -FilePath $exe -ArgumentList $argsList -NoNewWindow -PassThru `

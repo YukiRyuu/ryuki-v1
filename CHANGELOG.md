@@ -1,5 +1,14 @@
 # Changelog
 
+## Ryuki V1.3.1 (18 December 2026)
+
+Changes since Ryuki V1.3 (earlier the same day). The program is the same; the zip and the launcher changed.
+
+### Fixed
+
+- **NVIDIA RTX cards upscale with DLSS.** The V1.3 zip had no NVIDIA DLSS upscaler, so RTX cards fell back to AMD FSR (an RTX 5080 at 4K output and half render size showed pixelated nitro flames and noisy shadows). The zip now carries NVIDIA's DLSS upscaler in `bin\dlss` (version 310.9.16), and the build uses it first on RTX cards. AMD and Intel cards are unchanged.
+- **Launcher text and contrast**: light text everywhere and a darker see-through background, so the window reads well over bright pictures.
+
 ## Ryuki V1.3 (18 December 2026)
 
 Changes since Ryuki V1.1 (17 December 2026). Measured on an RX 7900 XT unless said otherwise. (There is no V1.2: tester builds between the two were named V1.1-lab.)
