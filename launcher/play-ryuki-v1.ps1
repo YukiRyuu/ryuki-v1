@@ -183,106 +183,156 @@ if (-not $fgNames.Contains($opt.fgmethod)) { $opt.fgmethod = 'auto' }
 $presetBefore = $opt.preset   # the PS5 Pro settings are taken out of settings.ini only when they were put in
 
 if (-not $NoWindow) {
+    # The window in the F9 panel's colours: dark cards, accent #24c99d. The everyday choices first; the rest under
+    # "More options". Every choice has a plain-words tip (hover it).
+    $cBack = [System.Drawing.Color]::FromArgb(18, 20, 23); $cCard = [System.Drawing.Color]::FromArgb(30, 34, 38)
+    $cText = [System.Drawing.Color]::FromArgb(232, 234, 237); $cMuted = [System.Drawing.Color]::FromArgb(154, 160, 166)
+    $cAccent = [System.Drawing.Color]::FromArgb(36, 201, 157); $cEdge = [System.Drawing.Color]::FromArgb(48, 54, 60)
+    $fBody = New-Object System.Drawing.Font('Segoe UI', 10); $fSmall = New-Object System.Drawing.Font('Segoe UI', 9)
+    $fHead = New-Object System.Drawing.Font('Segoe UI Semibold', 11); $fTitle = New-Object System.Drawing.Font('Segoe UI Semibold', 18)
+    $tips = New-Object System.Windows.Forms.ToolTip
+    $tips.AutoPopDelay = 20000; $tips.InitialDelay = 300
     $form = New-Object System.Windows.Forms.Form
     $form.Text = $app
     $form.AutoSize = $true
     $form.AutoSizeMode = 'GrowAndShrink'
-    $form.FormBorderStyle = 'FixedDialog'
+    $form.FormBorderStyle = 'FixedSingle'
     $form.MaximizeBox = $false
-    $form.MinimizeBox = $false
     $form.StartPosition = 'CenterScreen'
-    $form.Font = New-Object System.Drawing.Font('Segoe UI', 10)
-    $form.Padding = New-Object System.Windows.Forms.Padding(12)
+    $form.BackColor = $cBack; $form.ForeColor = $cText; $form.Font = $fBody
+    $form.Padding = New-Object System.Windows.Forms.Padding(18)
     $form.TopMost = $true
+    # A dark title bar to match (Windows 10 2004 and later; older Windows keeps its own).
+    try {
+        Add-Type -Namespace Ryuki -Name Dwm -MemberDefinition '[DllImport("dwmapi.dll")] public static extern int DwmSetWindowAttribute(IntPtr h, int a, ref int v, int s);' -ErrorAction Stop
+        $form.Add_HandleCreated({ $v = 1; [void][Ryuki.Dwm]::DwmSetWindowAttribute($form.Handle, 20, [ref]$v, 4) })
+    } catch { }
     $flow = New-Object System.Windows.Forms.FlowLayoutPanel
-    $flow.FlowDirection = 'TopDown'
-    $flow.AutoSize = $true
-    $flow.AutoSizeMode = 'GrowAndShrink'
-    $flow.WrapContents = $false
+    $flow.FlowDirection = 'TopDown'; $flow.AutoSize = $true; $flow.AutoSizeMode = 'GrowAndShrink'; $flow.WrapContents = $false
     $form.Controls.Add($flow)
-    function New-Label($text, [switch]$Bold) {
+    function New-Label($text, $font = $fBody, $color = $cText, [int]$left = 0) {
         $l = New-Object System.Windows.Forms.Label
-        $l.Text = $text; $l.AutoSize = $true; $l.Margin = New-Object System.Windows.Forms.Padding(3, 2, 3, 2)
-        if ($Bold) { $l.Font = New-Object System.Drawing.Font('Segoe UI', 10, [System.Drawing.FontStyle]::Bold) }
+        $l.Text = $text; $l.AutoSize = $true; $l.Font = $font; $l.ForeColor = $color
+        $l.MaximumSize = New-Object System.Drawing.Size(600, 0)
+        $l.Margin = New-Object System.Windows.Forms.Padding($left, 2, 3, 2)
         $l
     }
-    $flow.Controls.Add((New-Label "Your PC: $name, $gb GB video memory" -Bold))
-    $flow.Controls.Add((New-Label "Screen ${sw}x${sh}, $threads CPU threads"))
-    $flow.Controls.Add((New-Label "Auto picks: $($pictureNames[$autoPicture]); render size $($renderNames[$autoRender]); frame generation $($fgShort[$autoFg])"))
-
-    function New-Group($title) {
-        $g = New-Object System.Windows.Forms.GroupBox
-        $g.Text = $title; $g.AutoSize = $true; $g.AutoSizeMode = 'GrowAndShrink'
-        $g.Margin = New-Object System.Windows.Forms.Padding(3, 10, 3, 3)
+    # Header: the name in the accent colour, and what this PC is.
+    $flow.Controls.Add((New-Label $app $fTitle $cAccent))
+    $flow.Controls.Add((New-Label "$name  |  $gb GB video memory  |  screen ${sw} x ${sh}  |  $threads CPU threads" $fSmall $cMuted))
+    $note = New-Label "Already set up for this PC: just press Play. Hover any choice to see what it does." $fBody $cText
+    $note.Margin = New-Object System.Windows.Forms.Padding(0, 8, 3, 4)
+    $flow.Controls.Add($note)
+    function New-Group($title, $hint) {
+        $card = New-Object System.Windows.Forms.Panel
+        $card.BackColor = $cCard; $card.AutoSize = $true; $card.AutoSizeMode = 'GrowAndShrink'
+        $card.Padding = New-Object System.Windows.Forms.Padding(14, 10, 14, 12)
+        $card.Margin = New-Object System.Windows.Forms.Padding(0, 10, 0, 0)
+        $card.MinimumSize = New-Object System.Drawing.Size(620, 0)
         $inner = New-Object System.Windows.Forms.FlowLayoutPanel
         $inner.FlowDirection = 'TopDown'; $inner.AutoSize = $true; $inner.AutoSizeMode = 'GrowAndShrink'; $inner.WrapContents = $false
-        $inner.Dock = 'Fill'
-        $g.Controls.Add($inner)
-        $flow.Controls.Add($g)
+        $inner.Controls.Add((New-Label $title $fHead $cAccent))
+        if ($hint) { $inner.Controls.Add((New-Label $hint $fSmall $cMuted)) }
+        $card.Controls.Add($inner)
+        $flow.Controls.Add($card)
         $inner
     }
-    $picBox = New-Group 'Picture'
+    function Set-Dark($c) { $c.ForeColor = $cText; $c.BackColor = $cCard; $c.FlatStyle = 'Flat' }
+    function New-Combo($names, $value, $parent, $tip) {
+        $c = New-Object System.Windows.Forms.ComboBox
+        $c.DropDownStyle = 'DropDownList'; $c.Width = 588; $c.FlatStyle = 'Flat'
+        $c.BackColor = $cEdge; $c.ForeColor = $cText
+        # Drawn here: Windows paints a drop-down list white whatever its colour is set to.
+        $c.DrawMode = 'OwnerDrawFixed'; $c.ItemHeight = 24
+        $c.Add_DrawItem({
+            param($s, $e)
+            if ($e.Index -lt 0) { return }
+            $st = [int]$e.State
+            $hot = ($st -band 1) -and -not ($st -band 4096)   # selected in the open list, not the closed box
+            $bg = if ($hot) { $cAccent } else { $cEdge }
+            $fg = if ($hot) { [System.Drawing.Color]::FromArgb(10, 20, 16) } elseif ($s.Enabled) { $cText } else { $cMuted }
+            $b = New-Object System.Drawing.SolidBrush($bg); $e.Graphics.FillRectangle($b, $e.Bounds); $b.Dispose()
+            $r = New-Object System.Drawing.Rectangle(($e.Bounds.X + 6), $e.Bounds.Y, ($e.Bounds.Width - 6), $e.Bounds.Height)
+            [System.Windows.Forms.TextRenderer]::DrawText($e.Graphics, [string]$s.Items[$e.Index], $fBody, $r, $fg, [System.Windows.Forms.TextFormatFlags]'Left, VerticalCenter, EndEllipsis')
+        })
+        $c.Margin = New-Object System.Windows.Forms.Padding(3, 4, 3, 6)
+        foreach ($k in $names.Keys) { [void]$c.Items.Add($names[$k]) }
+        $c.SelectedIndex = [array]::IndexOf(@($names.Keys), $value)
+        if ($tip) { $tips.SetToolTip($c, $tip) }
+        $parent.Controls.Add($c); $c
+    }
+    function New-Check($text, $on, $parent, $tip) {
+        $c = New-Object System.Windows.Forms.CheckBox
+        $c.Text = $text; $c.AutoSize = $true; $c.Checked = ($on -eq 'on'); Set-Dark $c
+        $c.FlatAppearance.CheckedBackColor = $cAccent; $c.FlatAppearance.BorderColor = $cMuted
+        $c.Margin = New-Object System.Windows.Forms.Padding(3, 4, 3, 2)
+        if ($tip) { $tips.SetToolTip($c, $tip) }
+        $parent.Controls.Add($c); $c
+    }
+
+    # 1. Picture: what the game draws. Auto follows the card's video memory.
+    $picBox = New-Group 'Picture' "Auto picks for this PC: $($pictureNames[$autoPicture])"
     $radios = @{}
     foreach ($k in $pictureNames.Keys) {
         $r = New-Object System.Windows.Forms.RadioButton
-        $r.Text = $pictureNames[$k]; $r.AutoSize = $true; $r.Tag = $k
+        $r.Text = $pictureNames[$k]; $r.AutoSize = $true; $r.Tag = $k; Set-Dark $r
+        $r.FlatAppearance.CheckedBackColor = $cAccent
         $r.Checked = ($k -eq $opt.picture)
+        $tips.SetToolTip($r, 'How much detail the game draws. Auto picks what your video memory can hold; lower it if the game stutters or textures go missing.')
         $picBox.Controls.Add($r); $radios[$k] = $r
     }
-    $renBox = New-Group 'Render size (upscaled by FSR)'
-    $combo = New-Object System.Windows.Forms.ComboBox
-    $combo.DropDownStyle = 'DropDownList'; $combo.Width = 380
-    foreach ($k in $renderNames.Keys) { [void]$combo.Items.Add($renderNames[$k]) }
-    $combo.SelectedIndex = [array]::IndexOf(@($renderNames.Keys), $opt.render)
-    $renBox.Controls.Add($combo)
-    $more = New-Group 'Options'
-    function New-Check($text, $on) {
-        $c = New-Object System.Windows.Forms.CheckBox
-        $c.Text = $text; $c.AutoSize = $true; $c.Checked = ($on -eq 'on')
-        $more.Controls.Add($c); $c
-    }
-    $cFg = New-Check 'Frame generation (shows about twice as many pictures)' $opt.framegen
-    $fgLabel = New-Label 'Frame generation method:'
-    $fgLabel.Margin = New-Object System.Windows.Forms.Padding(22, 0, 3, 0)
-    $more.Controls.Add($fgLabel)
-    $cFgm = New-Object System.Windows.Forms.ComboBox
-    $cFgm.DropDownStyle = 'DropDownList'; $cFgm.Width = 560; $cFgm.Margin = New-Object System.Windows.Forms.Padding(22, 0, 3, 8)
-    foreach ($k in $fgNames.Keys) { [void]$cFgm.Items.Add($fgNames[$k]) }
-    $cFgm.SelectedIndex = [array]::IndexOf(@($fgNames.Keys), $opt.fgmethod)
+    # 2. Speed: render size and frame generation.
+    $speed = New-Group 'Speed' "Auto picks: render size $($renderNames[$autoRender]), frame generation $($fgShort[$autoFg])"
+    $speed.Controls.Add((New-Label 'Render size (smaller = faster, FSR sharpens it back up)' $fBody $cText))
+    $combo = New-Combo $renderNames $opt.render $speed 'The game is drawn at this size and FSR scales it to your screen. Smaller is faster but softer. Native: 100% is the sharpest.'
+    $cFg = New-Check 'Frame generation: about twice as many pictures on screen' $opt.framegen $speed 'Adds an in-between picture after each real one. Feels smoother on a high refresh screen; adds a little input delay.'
+    $cFgm = New-Combo $fgNames $opt.fgmethod $speed 'Which maker''s frame generation to use. Auto picks the one that looked cleanest on your kind of card.'
+    $cFgm.Margin = New-Object System.Windows.Forms.Padding(22, 2, 3, 6); $cFgm.Width = 566
     $cFgm.Enabled = $cFg.Checked
-    $more.Controls.Add($cFgm)
     $cFg.Add_CheckedChanged({ $cFgm.Enabled = $cFg.Checked })
-    $cUnlock = New-Check 'Unlock fps above 60 (experimental: the game runs faster than on a console)' $opt.unlock
-    $cPanel = New-Check 'Show the fps panel (F9 turns it on and off in game)' $opt.panel
-    $cWin = New-Check 'Play in a window instead of full screen' $opt.windowed
-    $cUhd = New-Check '4K output (3840 x 2160; heavier, about a quarter fewer frames than 1440p)' $opt.uhd
-    $cHdr = New-Check 'HDR (turn on Use HDR in Windows display settings first)' $opt.hdr
+    $cPanel = New-Check 'Show the fps panel (F9 shows and hides it in game)' $opt.panel $speed 'A small panel with frames per second, CPU and GPU use. F9 turns it on and off while you play.'
 
-    $extras = New-Group 'Picture extras (from larp-more-better)'
-    function New-Choice($title, $names, $value) {
-        $extras.Controls.Add((New-Label $title))
-        $c = New-Object System.Windows.Forms.ComboBox
-        $c.DropDownStyle = 'DropDownList'; $c.Width = 520; $c.Margin = New-Object System.Windows.Forms.Padding(3, 0, 3, 6)
-        foreach ($k in $names.Keys) { [void]$c.Items.Add($names[$k]) }
-        $c.SelectedIndex = [array]::IndexOf(@($names.Keys), $value)
-        $extras.Controls.Add($c); $c
-    }
-    $cPreset = New-Choice 'Game settings' $presetNames $opt.preset
-    $cSharp = New-Choice 'Texture sharpness' $sharpNames $opt.sharp
-    $more = $extras   # New-Check adds to $more
-    $cAniso = New-Check '16x texture filtering (no visible change in our test)' $opt.aniso
-    $cHair = New-Check 'Hair in the sun''s shadows (backlit hair no longer glows; game 1.0.2.1)' $opt.hair
+    # 3. More options, folded away until asked for.
+    $toggle = New-Object System.Windows.Forms.Button
+    $toggle.Text = 'More options  ▾'; $toggle.AutoSize = $true; Set-Dark $toggle
+    $toggle.BackColor = $cBack; $toggle.ForeColor = $cAccent; $toggle.FlatAppearance.BorderSize = 0
+    $toggle.Margin = New-Object System.Windows.Forms.Padding(0, 8, 0, 0)
+    $flow.Controls.Add($toggle)
+    $more = New-Group 'More options' 'For when you know what you want. The defaults are fine for most people.'
+    $moreCard = $more.Parent
+    $cWin = New-Check 'Play in a window instead of full screen' $opt.windowed $more 'Useful for recording or a second screen.'
+    $cUhd = New-Check '4K output (3840 x 2160; about a quarter fewer frames than 1440p)' $opt.uhd $more 'For 4K screens. Heavier on the graphics card.'
+    $cHdr = New-Check 'HDR (turn on "Use HDR" in Windows display settings first)' $opt.hdr $more 'Brighter highlights on an HDR screen. Windows HDR must be on.'
+    $cUnlock = New-Check 'Unlock fps above 60 (experimental: the game runs faster than on a console)' $opt.unlock $more 'The game was made for 60. Above that some things may run too fast.'
+    $more.Controls.Add((New-Label 'Game settings' $fBody $cText 3))
+    $cPreset = New-Combo $presetNames $opt.preset $more 'The game''s own quality settings. PS5 Pro raises 14 of them (reflections, lighting, shadows): about 2 fps less, made for 16 GB cards.'
+    $more.Controls.Add((New-Label 'Texture sharpness' $fBody $cText 3))
+    $cSharp = New-Combo $sharpNames $opt.sharp $more 'Console: textures as sharp as on the console (recommended). Softer and Off blur them a little.'
+    $cAniso = New-Check '16x texture filtering (no visible change in our test)' $opt.aniso $more 'Sharper ground at a distance. We saw no difference; it does no harm.'
+    $cHair = New-Check 'Hair in the sun''s shadows (backlit hair no longer glows; game 1.0.2.1)' $opt.hair $more 'Fixes glowing hair against the sun. Only for game version 1.0.2.1.'
+    $moreCard.Visible = $false
+    $toggle.Add_Click({
+        $moreCard.Visible = -not $moreCard.Visible
+        $toggle.Text = if ($moreCard.Visible) { 'Fewer options  ▴' } else { 'More options  ▾' }
+    })
 
+    # 4. Play.
     $buttons = New-Object System.Windows.Forms.FlowLayoutPanel
-    $buttons.AutoSize = $true; $buttons.Margin = New-Object System.Windows.Forms.Padding(3, 12, 3, 3)
+    $buttons.AutoSize = $true; $buttons.Margin = New-Object System.Windows.Forms.Padding(0, 14, 0, 0)
     $play = New-Object System.Windows.Forms.Button
-    $play.Text = 'Play'; $play.Width = 120; $play.Height = 34; $play.DialogResult = 'OK'
+    $play.Text = 'Play'; $play.Width = 200; $play.Height = 44; $play.DialogResult = 'OK'; $play.Margin = New-Object System.Windows.Forms.Padding(0)
+    $play.FlatStyle = 'Flat'; $play.FlatAppearance.BorderSize = 0; $play.BackColor = $cAccent
+    $play.ForeColor = [System.Drawing.Color]::FromArgb(10, 20, 16); $play.Font = New-Object System.Drawing.Font('Segoe UI Semibold', 13)
     $cancel = New-Object System.Windows.Forms.Button
-    $cancel.Text = 'Cancel'; $cancel.Width = 100; $cancel.Height = 34; $cancel.DialogResult = 'Cancel'
+    $cancel.Text = 'Cancel'; $cancel.Width = 110; $cancel.Height = 44; $cancel.DialogResult = 'Cancel'
+    Set-Dark $cancel; $cancel.BackColor = $cBack; $cancel.FlatAppearance.BorderColor = $cEdge
+    $cancel.Margin = New-Object System.Windows.Forms.Padding(10, 0, 0, 0)
     $buttons.Controls.Add($play); $buttons.Controls.Add($cancel)
     $flow.Controls.Add($buttons)
+    $flow.Controls.Add((New-Label 'Your choices are remembered for next time. Saves are in Larp\data.' $fSmall $cMuted))
     $form.AcceptButton = $play
     $form.CancelButton = $cancel
+    if ($env:RYUKI_SHOW_MORE) { $moreCard.Visible = $true }
     if ($Snapshot) {
         $form.Add_Shown({
             $form.Refresh()
