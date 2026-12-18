@@ -718,8 +718,10 @@ if ($family -eq 'RDNA 3' -or $family -eq 'RDNA 2') {
 }
 # Mip drop hold (V1.3): a texture's finer levels are kept 2 s after the game raised them, so the streaming stops
 # flipping them back and forth. On an RX 7900 XT the bench's 1% lows rose ~7 fps (34.5 -> 38-41 in the house),
-# same average, same picture. It keeps finer levels a little longer, so only cards with 12 GB or more get it.
-if ($gb -ge 12) { $env:LARP_DROP_HOLD_MS = '2000' }
+# same average, same picture. It keeps finer levels a little longer, so only cards with 16 GB or more get it
+# (15: some 16 GB cards report 15.9). Not 12 GB cards (18 Dec): an RX 6700 XT at Series S 1080p native filled its
+# 10.8 GB budget within 15 minutes.
+if ($gb -ge 15) { $env:LARP_DROP_HOLD_MS = '2000' }
 # Crash data costs about 4 fps; on only when asked for it (a file named crash-data.txt turns it on).
 if (Test-Path -LiteralPath (Join-Path $here 'crash-data.txt')) { $env:LARP_D3D12_DRED = '1' }
 # Picture extras. Texture sharpness: the game sets a second texture level bias for its upscaler (-1 at full render

@@ -1,5 +1,11 @@
 # Changelog
 
+## Next build (not released yet)
+
+### Changed
+
+- **Mip drop hold only on cards with 16 GB or more** (was 12 GB or more). It keeps sharper texture levels a little longer; a 12 GB RX 6700 XT at Series S 1080p native render filled its usable video memory (10.8 GB) within 15 minutes.
+
 ## Ryuki V1.3.1 (18 December 2026)
 
 Changes since Ryuki V1.3 (earlier the same day). The program is the same; the zip and the launcher changed.

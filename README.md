@@ -8,7 +8,7 @@ Ryuki V1 stands on the work of the larp community and many upstream projects: se
 
 **New in V1.3.1:** NVIDIA RTX cards upscale with DLSS (the V1.3 zip lacked NVIDIA's upscaler and fell back to FSR), and the launcher's text is easier to read.
 
-**New in V1.3:** smoother 1% lows (a texture streaming fix, on for cards with 12 GB or more), a new F9 performance panel, NVIDIA fixes (no dark streaks on characters, DLSS frame generation only on RTX 40 and 50) and fewer first-session stutters. Everything that changed is in [CHANGELOG.md](CHANGELOG.md).
+**New in V1.3:** smoother 1% lows (a texture streaming fix, on for cards with 16 GB or more), a new F9 performance panel, NVIDIA fixes (no dark streaks on characters, DLSS frame generation only on RTX 40 and 50) and fewer first-session stutters. Everything that changed is in [CHANGELOG.md](CHANGELOG.md).
 
 ---
 
@@ -93,7 +93,7 @@ The graphics card is the limit (98–100% busy).
 - **Render size "Auto"**: 67% on high-end cards (and mid-range cards at 1080p), 58% on mid-range, 50% on others.
 - **Left-out shaders** (`LARP_LEAVE_OUT`): only on RX 7000 (RDNA 3) and RX 6000 (RDNA 2) cards, where those shaders hang the driver. See [docs/rdna3-crash-leave-out-guide.md](docs/rdna3-crash-leave-out-guide.md).
 - **Wave-size tuning** (`LARP_MESH_WAVE32`, `LARP_WAVE64_*`): AMD only.
-- **Mip drop hold** (`LARP_DROP_HOLD_MS=2000`): on cards with 12 GB or more. A texture's finer levels are kept 2 s after the game raised them, so streaming stops flipping them back and forth (smoother 1% lows).
+- **Mip drop hold** (`LARP_DROP_HOLD_MS=2000`): on cards with 16 GB or more (12 GB cards had it in V1.3 and V1.3.1). A texture's finer levels are kept 2 s after the game raised them, so streaming stops flipping them back and forth (smoother 1% lows).
 - **NVIDIA**: shaders keep 32-bit maths for 16-bit values (`LARP_NATIVE_F16=0`; with native 16-bit maths the driver refused 40 shaders on an RTX 3060).
 - **First session**: the pipelines our own play draws with are kept loaded from a new install's first start (`launcher/pipeline-seed`), so fewer stutters the first time through.
 - Upscaling: NVIDIA DLSS on RTX cards (`bin\dlss`, V1.3.1), AMD FSR on every other card. Frame generation (Auto; the options window can pick another): Intel XeSS's on RX 6000 / RX 7000 (`bin\xess`; FSR's broke up around the character on fast mouse turns), AMD FSR's on RX 9000, DLSS's through NVIDIA Streamline on RTX 40 / 50 (`bin\streamline`), AMD FSR's on older NVIDIA cards.
