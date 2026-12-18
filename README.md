@@ -1,10 +1,12 @@
-# Ryuki V1.3.1
+# Ryuki V1.3.2
 
 A build of **larp**, a compatibility layer that runs an Xbox Series title on Windows from files you supply, tuned and tested on an **AMD RX 7900 XT (RDNA 3)**. It's the build we play: sessions of 10+ hours without a crash.
 
 **This repository contains no game files, code or assets.** You need your own copy of the game (the folder with `game_scarlett_master.exe`). It is not affiliated with or endorsed by the game's developer or publisher.
 
 Ryuki V1 stands on the work of the larp community and many upstream projects: see [Credits](#credits) and [CREDITS.md](CREDITS.md).
+
+**New in V1.3.2:** the launcher asks before starting with OptiScaler, ReShade or other files Ryuki doesn't ship (OptiScaler made an RX 6700 XT stop responding): move them aside, or keep them with crash data on. After a graphics card hang, the next session records crash data by itself. The texture streaming fix (mip drop hold) is now only on cards with 16 GB or more.
 
 **New in V1.3.1:** NVIDIA RTX cards upscale with DLSS (the V1.3 zip lacked NVIDIA's upscaler and fell back to FSR), and the launcher's text is easier to read.
 
@@ -14,7 +16,7 @@ Ryuki V1 stands on the work of the larp community and many upstream projects: se
 
 ## Just want to play? (no building)
 
-1. Go to **[Releases](../../releases)** and download the zip of the latest release (`Ryuki-V1.3.1-....zip`).
+1. Go to **[Releases](../../releases)** and download the zip of the latest release (`Ryuki-V1.3.2-....zip`).
 2. Right-click it, **Extract All…**, and pick a normal folder, for example `D:\Games\Ryuki`. Don't use Program Files, and don't start it from inside the zip.
 3. Double-click **`PLAY.cmd`**. If Windows says "Windows protected your PC", click **More info**, then **Run anyway**.
 4. The Ryuki window opens and shows your PC. **Auto** has already picked settings for your card, so you can just click **Play**. Hover any choice to see what it does.

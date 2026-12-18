@@ -1,6 +1,14 @@
 # Changelog
 
-## Next build (not released yet)
+## Ryuki V1.3.2 (18 December 2026)
+
+Changes since Ryuki V1.3.1 (earlier the same day). The program is the same; the launcher changed.
+
+### New
+
+- **A check for files Ryuki doesn't ship.** Windows loads a `dxgi.dll`, `d3d12.dll`, `version.dll` and the like from beside `larp.exe` into the game, and larp loads every `.dll` and `.asi` in `Larp\mods`, `bin\mods` and `%LOCALAPPDATA%\larp\mods`. OptiScaler as `bin\dxgi.dll` put its own FSR 4 in place of Ryuki's, switched on the unofficial RX 6000 version and hooked the graphics device; an RX 6700 XT stopped responding 51 seconds into the world. The launcher now names such files (OptiScaler, ReShade, MFG Unlocker, Special K or unknown) and asks: **Yes** moves them to `Larp\mods-off` (files in `%LOCALAPPDATA%\larp\mods`, shared with other larp builds, stay there and are not loaded), **No** keeps them, **Cancel** quits. The answer is remembered for the same set of files (`mods-choice.txt`).
+- **OptiScaler mode.** With OptiScaler kept: crash data is on (`LARP_D3D12_DRED`, about 4 fps), and Ryuki's own frame generation is left off when OptiScaler makes frames (its `FGOutput`). A hang with OptiScaler kept asks again at the next start.
+- **Crash data after a hang.** When a session ends with the graphics card stuck (device removed, hung or reset, or a host GPU failure in `crashes.log`), the next session turns crash data on by itself and says so; it switches off after a session without a hang (`crash-data-next.txt`).
 
 ### Changed
 

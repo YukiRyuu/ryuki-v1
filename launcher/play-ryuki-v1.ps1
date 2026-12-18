@@ -1,4 +1,4 @@
-﻿# Ryuki V1.3.1 launcher (larp-based). Start it with "PLAY.cmd".
+﻿# Ryuki V1.3.2 launcher (larp-based). Start it with "PLAY.cmd".
 # It checks your PC, shows a small options window (your choices are remembered in options.txt),
 # asks for the game once, and makes a log zip on your Desktop if something goes wrong.
 #
@@ -8,10 +8,14 @@ param([switch]$DryRun, [switch]$NoWindow, [string]$Snapshot = '')
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 [System.Windows.Forms.Application]::EnableVisualStyles()
-$app = 'Ryuki V1.3.1'
+$app = 'Ryuki V1.3.2'
 function Show-Box($text, $buttons = 'OK', $icon = 'Information') {
     # -DryRun: the text goes to the console and a question is answered Yes, so a test opens no window.
-    if ($DryRun) { Write-Host "[box] $($text -replace "`n+", ' ')"; return $(if ($buttons -eq 'YesNo') { 'Yes' } else { 'OK' }) }
+    if ($DryRun) {
+        Write-Host "[box] $($text -replace "`n+", ' ')"
+        if ($buttons -like 'Yes*') { return $(if ($env:RYUKI_TEST_ANSWER) { $env:RYUKI_TEST_ANSWER } else { 'Yes' }) }
+        return 'OK'
+    }
     [System.Windows.Forms.MessageBox]::Show($text, $app, $buttons, $icon)
 }
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
@@ -94,6 +98,83 @@ $tier = switch -Regex ($name) {
     '7900|9070 XT|RTX 4080|RTX 4090|RTX 5080|RTX 5090|4070 Ti SUPER'                          { 'high'; break }
     '7800|9070|9060 XT|7700|6950|6900|6800|6750|6700|RTX 4070|RTX 5070|RTX 3080|RTX 3090|RTX 4060 Ti|RTX 5060 Ti|RTX 3070|B580|A770' { 'mid'; break }
     default                                                                                    { 'low' }
+}
+
+# 4b. Files that aren't ours. Windows loads a dxgi.dll, d3d12.dll, version.dll and the like from beside larp.exe into
+#     the game, and larp loads every .dll and .asi in Larp\mods, bin\mods and %LOCALAPPDATA%\larp\mods. bin ships
+#     larp.exe and the folders below, nothing else. OptiScaler as bin\dxgi.dll (18 Dec, an RX 6700 XT) put its own
+#     FSR 4 in place of ours, switched on the unofficial RX 6000 version and hooked the device: the card stopped
+#     responding 51 s into the world. Asked once for each set of files (mods-choice.txt): move them aside to
+#     Larp\mods-off (recommended) or keep them (OptiScaler then runs with crash data on; see 9).
+$ours = 'larp.exe', 'D3D12', 'dlss', 'fsr', 'shader-replace', 'streamline', 'xess'
+# Only what loads or belongs to a loader: .dll and .asi files, OptiScaler's and ReShade's files and folders, and a
+# bin\mods folder with .dll or .asi in it. Notes, logs, desktop.ini and the like are left alone.
+$foreign = @(Get-ChildItem -LiteralPath $bin -Force -ErrorAction SilentlyContinue | Where-Object { $ours -notcontains $_.Name } | Where-Object {
+    $_.Name -match 'optiscaler|reshade' -or (-not $_.PSIsContainer -and $_.Extension -in '.dll', '.asi') -or
+    ($_.PSIsContainer -and $_.Name -eq 'mods' -and (Get-ChildItem -LiteralPath $_.FullName -File -ErrorAction SilentlyContinue | Where-Object { $_.Extension -in '.dll', '.asi' })) })
+$modFiles = @((Join-Path $here 'mods'), (Join-Path $env:LOCALAPPDATA 'larp\mods') | Where-Object { Test-Path -LiteralPath $_ } |
+    ForEach-Object { Get-ChildItem -LiteralPath $_ -File -ErrorAction SilentlyContinue } | Where-Object { $_.Extension -in '.dll', '.asi' })
+function Get-ModName($item) {
+    $n = $item.Name
+    if ($n -match 'optiscaler') { return 'OptiScaler' }
+    if ($n -match 'reshade') { return 'ReShade' }
+    if (-not $item.PSIsContainer -and $item.Extension -in '.dll', '.asi') {
+        $v = [System.Diagnostics.FileVersionInfo]::GetVersionInfo($item.FullName)
+        $t = "$($v.ProductName) $($v.FileDescription) $($v.InternalName) $($v.OriginalFilename)"
+        if ($t -match 'OptiScaler') { return 'OptiScaler' }
+        if ($t -match 'ReShade') { return 'ReShade' }
+        if ($t -match 'MFG|Unlocker') { return 'MFG Unlocker' }
+        if ($t -match 'Special ?K') { return 'Special K' }
+        if (Test-Path -LiteralPath (Join-Path $item.DirectoryName 'OptiScaler.ini')) { return 'OptiScaler' }
+    }
+    return 'unknown'
+}
+$modsKept = ''; $optiKept = $false; $optiFg = $false; $noMods = $false
+if ($foreign.Count + $modFiles.Count -gt 0) {
+    $found = @($foreign | ForEach-Object { [pscustomobject]@{ Item = $_; Kind = (Get-ModName $_); Where = "bin\$($_.Name)" } }) +
+             @($modFiles | ForEach-Object { [pscustomobject]@{ Item = $_; Kind = (Get-ModName $_); Where = $_.FullName.Replace($here, 'Larp') } })
+    $list = ($found | Group-Object Kind | ForEach-Object {
+        $what = if ($_.Name -eq 'unknown') { 'files Ryuki does not ship' } else { $_.Name }
+        "  $what ($(($_.Group | ForEach-Object Where) -join ', '))" }) -join "`n"
+    $sig = (@($found | ForEach-Object Where) | Sort-Object) -join '|'
+    $isOpti = [bool]($found | Where-Object Kind -eq 'OptiScaler')
+    $choiceFile = Join-Path $here 'mods-choice.txt'
+    $before = if (Test-Path -LiteralPath $choiceFile) { @(Get-Content -LiteralPath $choiceFile) } else { @() }
+    $answer = if ($before.Count -ge 2 -and $before[1] -eq $sig) { if ($before[0] -eq 'keep') { 'No' } else { 'Yes' } } else { '' }
+    if (-not $answer) {
+        $keepText = 'No: start with them. You will not be asked again for these files.'
+        if ($isOpti) {
+            $keepText = "No: start with them (OptiScaler mode): crash data is on, about 4 fps slower, so a hang names its cause; Ryuki's own frame generation is left off if OptiScaler makes frames."
+            if ($family -eq 'RDNA 2' -or $family -eq 'RDNA 3') { $keepText += ' FSR 4 on RX 6000 and RX 7000 cards is unofficial and heavy.' }
+            $keepText += ' You will not be asked again for these files.'
+        }
+        $answer = "$(Show-Box "These files are not part of Ryuki and are loaded into the game:`n$list`n`nThey replace or hook parts of Ryuki. OptiScaler made a graphics card stop responding (an RX 6700 XT, 18 December).`n`nYes: move them aside to Larp\mods-off (recommended; you can move them back).`n$keepText`nCancel: quit." 'YesNoCancel' 'Warning')"
+    }
+    if ($answer -eq 'Cancel') { exit 1 }
+    if ($answer -eq 'Yes') {
+        # Out of bin and Larp\mods; %LOCALAPPDATA%\larp\mods is shared with other larp builds: left there, not loaded.
+        $off = Join-Path $here ('mods-off\' + (Get-Date -Format 'yyyy-MM-dd_HHmm'))
+        $left = @()
+        foreach ($f in $found) {
+            if ($f.Where -like 'bin\*' -or $f.Item.FullName.StartsWith((Join-Path $here 'mods'))) {
+                $to = Join-Path $off (Split-Path -Parent ($f.Where -replace '^Larp\\', ''))
+                if ($DryRun -and -not $env:RYUKI_TEST_MOVE) { Write-Host "[move] $($f.Where) -> $to"; continue }
+                try { New-Item -ItemType Directory -Force $to | Out-Null; Move-Item -LiteralPath $f.Item.FullName -Destination $to -Force }
+                catch { Show-Box "$($f.Where) could not be moved (is the game still open?).`n$($_.Exception.Message)" 'OK' 'Warning' | Out-Null; exit 1 }
+            } else { $left += $f.Where; $noMods = $true }
+        }
+        if (-not $DryRun -or $env:RYUKI_TEST_MOVE) { @('off', (($left | Sort-Object) -join '|')) | Set-Content -LiteralPath $choiceFile -Encoding utf8 }
+        if ($left) { $modsKept = 'other mods not loaded' }
+    } else {
+        if (-not $DryRun) { @('keep', $sig) | Set-Content -LiteralPath $choiceFile -Encoding utf8 }
+        $modsKept = (@($found | ForEach-Object Kind | Sort-Object -Unique) -replace '^unknown$', 'files not ours') -join ', '
+        $optiKept = $isOpti
+        $optiIni = Join-Path $bin 'OptiScaler.ini'
+        if ($isOpti -and (Test-Path -LiteralPath $optiIni)) {
+            $fgOut = (Select-String -LiteralPath $optiIni -Pattern '^\s*FGOutput\s*=\s*(\S+)' | Select-Object -First 1).Matches.Groups[1].Value
+            $optiFg = $fgOut -and ($fgOut -notmatch '^(nofg|auto)$')
+        }
+    }
 }
 
 # 5. What "Auto" picks for this card. Video memory alone decides what the picture gives up (Series S, smaller
@@ -722,8 +803,21 @@ if ($family -eq 'RDNA 3' -or $family -eq 'RDNA 2') {
 # (15: some 16 GB cards report 15.9). Not 12 GB cards (18 Dec): an RX 6700 XT at Series S 1080p native filled its
 # 10.8 GB budget within 15 minutes.
 if ($gb -ge 15) { $env:LARP_DROP_HOLD_MS = '2000' }
-# Crash data costs about 4 fps; on only when asked for it (a file named crash-data.txt turns it on).
-if (Test-Path -LiteralPath (Join-Path $here 'crash-data.txt')) { $env:LARP_D3D12_DRED = '1' }
+# Crash data costs about 4 fps; on only when asked for it (a file named crash-data.txt), for the session after one that
+# ended with the card stuck (crash-data-next.txt, written at 12), and with OptiScaler kept (4b).
+$crashNext = Join-Path $here 'crash-data-next.txt'
+$crashWhy = ''
+if (Test-Path -LiteralPath (Join-Path $here 'crash-data.txt')) { $crashWhy = 'asked' }
+elseif (Test-Path -LiteralPath $crashNext) { $crashWhy = 'after a hang' }
+elseif ($optiKept) { $crashWhy = 'OptiScaler' }
+if ($crashWhy) { $env:LARP_D3D12_DRED = '1' }
+if ($noMods) { $env:LARP_NO_MODS = '1' }
+if ($optiFg -and $env:LARP_FRAME_GENERATION -ne 'off') {
+    # Two frame generators would fight over the same pictures: OptiScaler's (its FGOutput) is the one asked for.
+    $env:LARP_FRAME_GENERATION = 'off'
+    Remove-Item env:LARP_FG_ASYNC, env:LARP_FRAME_GENERATOR, env:LARP_FG_BACKEND, env:LARP_STREAMLINE_DIR -ErrorAction SilentlyContinue
+    $fgUsed = 'by OptiScaler'
+}
 # Picture extras. Texture sharpness: the game sets a second texture level bias for its upscaler (-1 at full render
 # size), which larp left out before 17 Dec; Console adds it as the console does, Softer eases it as larp-more-better.
 switch ($opt.sharp) { 'console' { $env:LARP_TEXTURE_BIAS = 'raw' } 'soft' { $env:LARP_TEXTURE_BIAS = 'auto' } }
@@ -795,6 +889,8 @@ function Add-PipelineSeed {
 try { Add-PipelineSeed } catch { Write-Host "pipeline-seed not added: $($_.Exception.Message)" }  # the game fills its lists by itself, as before
 
 $summary = "card $name ($gb GB), picture $picture ($console, output $output, render $render $scale$(if ($textures) { ", textures $textures" })), frame generation $fgUsed, fps $(if ($opt.unlock -eq 'on') { 'unlocked' } else { '60' }), hdr $($opt.hdr), game settings $($opt.preset), texture sharpness $($opt.sharp), 16x $($opt.aniso), hair shadows $($opt.hair)"
+if ($modsKept) { $summary += ", mods: $modsKept" }
+if ($crashWhy) { $summary += ", crash data on ($crashWhy)" }
 $argsList = @('run', "`"$title`"", '--execute', '--console', $console, '--', '-skipToIIS')
 if ($DryRun) {
     Write-Host "would start: $summary"
@@ -803,7 +899,12 @@ if ($DryRun) {
     exit 0
 }
 
-# 10. First start: say it takes a while.
+# 10. The session after a hang: crash data is on for it.
+if ($crashWhy -eq 'after a hang') {
+    Show-Box "Your last session ended with the graphics card stuck.`n`nCrash data is on for this session (about 4 fps slower), so if it happens again the log names the exact cause. It switches itself off after a session that ends without a hang." | Out-Null
+}
+
+# 10b. First start: say it takes a while.
 if ($firstStart) {
     Show-Box "First start: the game's shaders are built now. This takes about 15-25 minutes and the game is very slow or looks stuck meanwhile.`n`nDon't close it. Later starts are quick." | Out-Null
 }
@@ -814,9 +915,11 @@ if (Test-Path -LiteralPath $log) {
     Move-Item -LiteralPath $log -Destination (Join-Path $logs ('play-' + (Get-Item -LiteralPath $log).LastWriteTime.ToString('yyyy-MM-dd_HHmm') + '.log')) -Force
 }
 Set-Location $here
-Write-Host "Ryuki V1.3.1 is running. Keep this window open; it closes by itself."
+Write-Host "Ryuki V1.3.2 is running. Keep this window open; it closes by itself."
 Write-Host $summary
 Write-Host "Game: $title"
+$crashLogs = @{}
+Get-ChildItem -LiteralPath $data -Filter 'crashes.log' -Recurse -ErrorAction SilentlyContinue | ForEach-Object { $crashLogs[$_.FullName] = $_.Length }
 $p = Start-Process -FilePath $exe -ArgumentList $argsList -NoNewWindow -PassThru `
     -RedirectStandardOutput $log -RedirectStandardError "$log.err"
 $null = $p.Handle
@@ -825,6 +928,16 @@ Add-Content -LiteralPath $log -Value "launcher: $summary"
 Get-Content "$log.err" | Add-Content $log
 Remove-Item -LiteralPath "$log.err"
 $code = $p.ExitCode
+# DXGI's device removed, hung and reset codes, or a host GPU failure written to crashes.log in this session.
+$newCrash = (Get-ChildItem -LiteralPath $data -Filter 'crashes.log' -Recurse -ErrorAction SilentlyContinue | ForEach-Object {
+    $from = if ($crashLogs.ContainsKey($_.FullName)) { $crashLogs[$_.FullName] } else { 0 }
+    if ($_.Length -gt $from) {
+        $fs = [System.IO.File]::Open($_.FullName, 'Open', 'Read', 'ReadWrite')
+        try { [void]$fs.Seek($from, 'Begin'); (New-Object System.IO.StreamReader($fs)).ReadToEnd() } finally { $fs.Close() }
+    } }) -join "`n"
+$hung = ($code -in -2005270523, -2005270522, -2005270521) -or ($newCrash -match 'GPU failure|device removed|device hung|DEVICE_(REMOVED|HUNG|RESET)')
+if ($hung) { Set-Content -LiteralPath $crashNext -Value "The session that ended $(Get-Date -Format 'yyyy-MM-dd HH:mm') stopped with the graphics card stuck." -Encoding utf8 }
+elseif (Test-Path -LiteralPath $crashNext) { Remove-Item -LiteralPath $crashNext -ErrorAction SilentlyContinue }
 if ($code -eq 0) { exit 0 }
 
 # 12. Something went wrong: zip the logs to the Desktop and say what happened.
@@ -833,9 +946,11 @@ $zip = Join-Path ([Environment]::GetFolderPath('Desktop')) "Ryuki-logs-$stamp.zi
 $files = @($log) + @(Get-ChildItem -LiteralPath $data -Filter 'crashes.log' -Recurse -ErrorAction SilentlyContinue | ForEach-Object FullName)
 try { Compress-Archive -LiteralPath $files -DestinationPath $zip -Force } catch { $zip = $log }
 $why = (Get-Content -LiteralPath $log -Tail 40 | Where-Object { $_ -match '^(Error|Caused by|\s{4}\S)' }) -join "`n"
-if ($code -eq -2005270523) {
+if ($hung) {
     $text = "The graphics card got stuck and Windows reset it."
     if ($family -eq 'RDNA 3' -or $family -eq 'RDNA 2') { $text += ' (a known RX 7000 / RX 6000 problem)' }
+    if ($optiKept) { $text += "`n`nOptiScaler is in use: it may be the cause. Start again and answer Yes to move it aside." ; Remove-Item -LiteralPath (Join-Path $here 'mods-choice.txt') -ErrorAction SilentlyContinue }
+    if ($crashWhy) { $text += "`n`nCrash data was on: the log zip names the cause." } else { $text += "`n`nCrash data is on for your next session, so a repeat names the cause." }
 } elseif ($why -match 'Access is denied|cannot find|not found') {
     Remove-Item -LiteralPath $pathFile -ErrorAction SilentlyContinue
     $text = "larp couldn't open the game.`n$why`n`nStart PLAY.cmd again and pick the file game_scarlett_master.exe."

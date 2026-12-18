@@ -1,4 +1,4 @@
-RYUKI V1.3.1 - HOW TO PLAY (version of 18 December 2026)
+RYUKI V1.3.2 - HOW TO PLAY (version of 18 December 2026)
 ======================================================
 
 You need: Windows 10 or 11, a graphics card with 8 GB of video memory or more (AMD or NVIDIA),
@@ -79,10 +79,21 @@ If something goes wrong
    A message tells you what happened, and a file named Ryuki-logs-....zip appears on
    your Desktop. Send that file to us, with your card's name.
 
+If the graphics card got stuck
+   The next start turns crash data on by itself (about 4 fps slower), so if it happens
+   again the log zip names the cause. It switches off after a session without a hang.
+
+Other tools (OptiScaler, ReShade and the like)
+   Before starting, Ryuki asks when it finds files it doesn't ship in Larp\bin or in a
+   mods folder: they are loaded into the game and can make the graphics card stop
+   responding. Yes moves them to Larp\mods-off (you can move them back); No keeps them.
+   With OptiScaler kept, crash data is on (about 4 fps slower).
+
 If a message says something is missing from Microsoft, click Yes, install it, and start
 PLAY.cmd again.
 
 Your saves are in the Larp\data folder. Keep it when you update to a newer version.
 
-What's new in V1.3.1 (DLSS upscaling on RTX cards, easier-to-read window) and V1.3: CHANGELOG.md.
+What's new in V1.3.2 (a check for OptiScaler and other tools, crash data after a hang), V1.3.1
+and V1.3: CHANGELOG.md.
 More details (for technical people): README.md (on the GitHub page)
