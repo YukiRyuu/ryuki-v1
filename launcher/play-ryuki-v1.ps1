@@ -318,20 +318,20 @@ if (-not $NoWindow) {
     </Style>
     <Style x:Key="Section" TargetType="Border">
       <Setter Property="CornerRadius" Value="14"/>
-      <Setter Property="Background" Value="#0DFFFFFF"/>
+      <Setter Property="Background" Value="#0AFFFFFF"/>
       <Setter Property="BorderBrush" Value="#1CFFFFFF"/>
       <Setter Property="BorderThickness" Value="1"/>
       <Setter Property="Padding" Value="16,13,16,14"/>
       <Setter Property="Margin" Value="0,0,0,12"/>
     </Style>
   </Window.Resources>
-  <Border x:Name="Root" CornerRadius="16" Background="#F2131518" BorderBrush="#5524C99D" BorderThickness="1">
+  <Border x:Name="Root" CornerRadius="16" Background="#F2131518" BorderBrush="#5524C99D" BorderThickness="1" TextElement.Foreground="#E8EAED">
     <Grid>
       <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
       <Grid x:Name="TitleBar" Background="Transparent" Height="34">
         <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="20,0,0,0">
           <Ellipse Width="8" Height="8" Fill="#24C99D" Margin="0,0,9,0"/>
-          <TextBlock x:Name="TitleText" Foreground="#9AA0A6" FontSize="12"/>
+          <TextBlock x:Name="TitleText" Foreground="#BCC1C7" FontSize="12"/>
         </StackPanel>
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top">
           <Button x:Name="MinBtn" Style="{StaticResource Caption}" Content="&#xE921;" Tag="0"/>
@@ -344,7 +344,7 @@ if (-not $NoWindow) {
             <StackPanel>
               <StackPanel Orientation="Horizontal">
                 <TextBlock Text="RYUKI" FontSize="32" FontWeight="Bold" Foreground="#24C99D" FontFamily="Segoe UI Variable Display, Segoe UI"/>
-                <TextBlock x:Name="Ver" FontSize="17" Foreground="#9AA0A6" VerticalAlignment="Bottom" Margin="10,0,0,6"/>
+                <TextBlock x:Name="Ver" FontSize="17" Foreground="#BCC1C7" VerticalAlignment="Bottom" Margin="10,0,0,6"/>
               </StackPanel>
               <TextBlock x:Name="Ready" FontSize="14" Margin="0,0,0,10" TextWrapping="Wrap"/>
               <WrapPanel x:Name="Chips" Margin="0,0,0,10"/>
@@ -353,7 +353,7 @@ if (-not $NoWindow) {
           <Border Style="{StaticResource Section}">
             <StackPanel x:Name="PicBody">
               <DockPanel Margin="0,0,0,10">
-                <TextBlock x:Name="PicHint" DockPanel.Dock="Right" Foreground="#9AA0A6" FontSize="12" VerticalAlignment="Center"/>
+                <TextBlock x:Name="PicHint" DockPanel.Dock="Right" Foreground="#BCC1C7" FontSize="12" VerticalAlignment="Center"/>
                 <TextBlock Text="Picture" FontSize="16" FontWeight="SemiBold"/>
               </DockPanel>
             </StackPanel>
@@ -361,7 +361,7 @@ if (-not $NoWindow) {
           <Border Style="{StaticResource Section}">
             <StackPanel x:Name="SpeedBody">
               <DockPanel Margin="0,0,0,10">
-                <TextBlock x:Name="SpeedHint" DockPanel.Dock="Right" Foreground="#9AA0A6" FontSize="12" VerticalAlignment="Center"/>
+                <TextBlock x:Name="SpeedHint" DockPanel.Dock="Right" Foreground="#BCC1C7" FontSize="12" VerticalAlignment="Center"/>
                 <TextBlock Text="Speed" FontSize="16" FontWeight="SemiBold"/>
               </DockPanel>
             </StackPanel>
@@ -370,13 +370,13 @@ if (-not $NoWindow) {
           <Border x:Name="MoreCard" Style="{StaticResource Section}" Visibility="Collapsed">
             <StackPanel x:Name="MoreBody">
               <TextBlock Text="More options" FontSize="16" FontWeight="SemiBold"/>
-              <TextBlock Text="For when you know what you want. The defaults are fine for most people." Foreground="#9AA0A6" FontSize="12" Margin="0,2,0,4"/>
+              <TextBlock Text="For when you know what you want. The defaults are fine for most people." Foreground="#BCC1C7" FontSize="12" Margin="0,2,0,4"/>
             </StackPanel>
           </Border>
         </StackPanel>
       </ScrollViewer>
       <Grid Grid.Row="2" Margin="24,8,24,20">
-        <TextBlock x:Name="Foot" Foreground="#9AA0A6" FontSize="12" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,300,0"/>
+        <TextBlock x:Name="Foot" Foreground="#BCC1C7" FontSize="12" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,300,0"/>
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
           <Button x:Name="CancelBtn" Style="{StaticResource Ghost}" Content="Cancel" Width="110" Height="46" IsCancel="True" Margin="0,0,12,0"/>
           <Button x:Name="PlayBtn" Style="{StaticResource Primary}" Content="&#x25B6;   Play" Width="170" Height="46" IsDefault="True"/>
@@ -389,7 +389,7 @@ if (-not $NoWindow) {
     $win = [Windows.Markup.XamlReader]::Load((New-Object System.Xml.XmlNodeReader $xaml))
     function Get-El($n) { $win.FindName($n) }
     $brushes = New-Object System.Windows.Media.BrushConverter
-    $muted = $brushes.ConvertFromString('#9AA0A6')
+    $muted = $brushes.ConvertFromString('#BCC1C7')
     function New-Text($text, [double]$size = 13, $brush = $null, [switch]$Bold) {
         $t = New-Object System.Windows.Controls.TextBlock
         $t.Text = $text; $t.FontSize = $size; $t.TextWrapping = 'Wrap'
@@ -503,7 +503,7 @@ if (-not $NoWindow) {
         # A picture of the window over $env:RYUKI_SNAPSHOT_BG, frosted behind it as Windows 11 does it; not shown on screen.
         $w = $win.Width
         $win.Content = $null
-        $root.Background = $brushes.ConvertFromString('#B8131518')
+        $root.Background = $brushes.ConvertFromString('#E2101215')
         $root.Measure((New-Object System.Windows.Size($w, [double]::PositiveInfinity)))
         $h = [math]::Ceiling($root.DesiredSize.Height)
         $stage = New-Object System.Windows.Controls.Grid
@@ -545,7 +545,7 @@ if (-not $NoWindow) {
         $chrome.ResizeBorderThickness = New-Object System.Windows.Thickness(0)
         [System.Windows.Shell.WindowChrome]::SetWindowChrome($win, $chrome)
         $root.CornerRadius = New-Object System.Windows.CornerRadius(0); $root.BorderThickness = New-Object System.Windows.Thickness(0)
-        $root.Background = $brushes.ConvertFromString('#A0131518')
+        $root.Background = $brushes.ConvertFromString('#E2101215')
         (Get-El 'CloseBtn').Tag = New-Object System.Windows.CornerRadius(0)
     } else {
         $win.WindowStyle = 'None'; $win.AllowsTransparency = $true
