@@ -149,13 +149,16 @@ if ($memKnown -and $gb -lt 6) {
 # 6. Options: remembered in options.txt, changed in the window.
 $optFile = Join-Path $here 'options.txt'
 # Frame generation method (2026-12-17). Auto: Intel XeSS on RX 6000 / RX 7000 (FSR's broke up around the character on
-# fast mouse turns, XeSS's did not), AMD FSR on RX 9000, NVIDIA DLSS through Streamline on NVIDIA, the game's own
-# setting elsewhere. Each needs its files in bin (xess, fsr, streamline); DLSS needs an NVIDIA card.
+# fast mouse turns, XeSS's did not), AMD FSR on RX 9000, NVIDIA DLSS through Streamline on RTX 40 / 50, AMD FSR on
+# older NVIDIA cards (DLSS frame generation needs an RTX 40 or newer: an RTX 3060 was refused, 2026-12-18), the game's
+# own setting elsewhere. Each needs its files in bin (xess, fsr, streamline).
 $streamline = Join-Path $bin 'streamline'
 $hasStreamline = Test-Path -LiteralPath (Join-Path $streamline 'sl.interposer.dll')
 $hasXess = (Test-Path -LiteralPath (Join-Path $bin 'xess\libxess_fg.dll')) -and (Test-Path -LiteralPath (Join-Path $bin 'xess\libxell.dll'))
+$dlssFgCard = $maker -eq 'NVIDIA' -and $name -match 'RTX (40|50)\d\d|RTX PRO|Ada Generation|Blackwell'
 $autoFg = ''
-if ($maker -eq 'NVIDIA' -and $hasStreamline) { $autoFg = 'dlss' }
+if ($dlssFgCard -and $hasStreamline) { $autoFg = 'dlss' }
+elseif ($maker -eq 'NVIDIA') { $autoFg = 'fsr' }
 elseif (($family -eq 'RDNA 2' -or $family -eq 'RDNA 3') -and $hasXess) { $autoFg = 'xess' }
 elseif ($family -eq 'RDNA 4') { $autoFg = 'fsr' }
 $fgShort = @{ '' = 'the game''s own setting'; xess = 'Intel XeSS'; fsr = 'AMD FSR'; dlss = 'NVIDIA DLSS' }
@@ -163,7 +166,7 @@ $fgNames = [ordered]@{
     'auto' = "Auto: $($fgShort[$autoFg]) on this card"
     'xess' = 'Intel XeSS: no break-up around the character on fast mouse turns (any card)'
     'fsr'  = 'AMD FSR: can break up around the character on fast mouse turns on RX 6000 / 7000 (any card)'
-    'dlss' = 'NVIDIA DLSS (NVIDIA cards only, through NVIDIA Streamline)'
+    'dlss' = 'NVIDIA DLSS (RTX 40 / 50 cards only, through NVIDIA Streamline)'
 }
 $opt = [ordered]@{ picture = 'auto'; render = 'auto'; framegen = 'on'; fgmethod = 'auto'; unlock = 'off'; panel = 'off'; windowed = 'off'; uhd = 'off'; hdr = 'off'
     preset = 'console'; sharp = 'console'; aniso = 'off'; hair = 'off' }
@@ -393,8 +396,8 @@ $env:LARP_FRAME_RATE = if ($opt.unlock -eq 'on') { '240' } else { '60' }
 $fgUsed = 'off'
 if ($opt.framegen -eq 'on') {
     $fgm = if ($opt.fgmethod -eq 'auto') { $autoFg } else { $opt.fgmethod }
-    if ($fgm -eq 'dlss' -and ($maker -ne 'NVIDIA' -or -not $hasStreamline)) {
-        $why = if ($maker -ne 'NVIDIA') { 'works on NVIDIA cards only' } else { 'needs the files in bin\streamline, which are missing' }
+    if ($fgm -eq 'dlss' -and (-not $dlssFgCard -or -not $hasStreamline)) {
+        $why = if ($maker -ne 'NVIDIA') { 'works on NVIDIA cards only' } elseif (-not $dlssFgCard) { 'needs an RTX 40 or RTX 50 card' } else { 'needs the files in bin\streamline, which are missing' }
         Show-Box "NVIDIA DLSS frame generation $why. Using $($fgShort[$autoFg]) instead (Auto)." 'OK' 'Warning' | Out-Null
         $fgm = $autoFg
     }
