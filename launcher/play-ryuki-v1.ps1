@@ -102,9 +102,10 @@ $tier = switch -Regex ($name) {
 
 # 4b. Files that aren't ours. Windows loads a dxgi.dll, d3d12.dll, version.dll and the like from beside larp.exe into
 #     the game, and larp loads every .dll and .asi in Larp\mods, bin\mods and %LOCALAPPDATA%\larp\mods. bin ships
-#     larp.exe and the folders below, nothing else. OptiScaler as bin\dxgi.dll (18 Dec, an RX 6700 XT) put its own
-#     FSR 4 in place of ours, switched on the unofficial RX 6000 version and hooked the device: the card stopped
-#     responding 51 s into the world. Asked once for each set of files (mods-choice.txt): move them aside to
+#     larp.exe and the folders below, nothing else. OptiScaler as bin\dxgi.dll (18 Dec, an RX 6700 XT) loaded its own
+#     FidelityFX files in place of ours, overrode FSR 4's check of what the card supports and hooked the device: the
+#     card stopped responding 51 s into the world. (AMD's own runtime in bin\fsr runs FSR 4.1 upscaling on RX 6000
+#     by itself: a tester's RX 6700 XT ran 4.1.2 on 18 Dec, no override.) Asked once for each set of files (mods-choice.txt): move them aside to
 #     Larp\mods-off (recommended) or keep them (OptiScaler then runs with crash data on; see 9).
 $ours = 'larp.exe', 'D3D12', 'dlss', 'fsr', 'shader-replace', 'streamline', 'xess'
 # Only what loads or belongs to a loader: .dll and .asi files, OptiScaler's and ReShade's files and folders, and a
@@ -145,7 +146,7 @@ if ($foreign.Count + $modFiles.Count -gt 0) {
         $keepText = 'No: start with them. You will not be asked again for these files.'
         if ($isOpti) {
             $keepText = "No: start with them (OptiScaler mode): crash data is on, about 4 fps slower, so a hang names its cause; Ryuki's own frame generation is left off if OptiScaler makes frames."
-            if ($family -eq 'RDNA 2' -or $family -eq 'RDNA 3') { $keepText += ' FSR 4 on RX 6000 and RX 7000 cards is unofficial and heavy.' }
+            $keepText += " OptiScaler swaps Ryuki's FSR for its own copy and overrides AMD's checks of what your card supports."
             $keepText += ' You will not be asked again for these files.'
         }
         $answer = "$(Show-Box "These files are not part of Ryuki and are loaded into the game:`n$list`n`nThey replace or hook parts of Ryuki. OptiScaler made a graphics card stop responding (an RX 6700 XT, 18 December).`n`nYes: move them aside to Larp\mods-off (recommended; you can move them back).`n$keepText`nCancel: quit." 'YesNoCancel' 'Warning')"
