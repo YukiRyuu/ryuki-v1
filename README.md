@@ -1,4 +1,4 @@
-# Ryuki V1.1
+# Ryuki V1.3
 
 A build of **larp**, a compatibility layer that runs an Xbox Series title on Windows from files you supply, tuned and tested on an **AMD RX 7900 XT (RDNA 3)**. It's the build we play: sessions of 10+ hours without a crash.
 
@@ -6,13 +6,13 @@ A build of **larp**, a compatibility layer that runs an Xbox Series title on Win
 
 Ryuki V1 stands on the work of the larp community and many upstream projects: see [Credits](#credits) and [CREDITS.md](CREDITS.md).
 
-**New in V1.1:** a frame generation method to choose (Intel XeSS by default on RX 6000 and RX 7000), textures as sharp as on the console, PS5 Pro game settings and a Native render size. Everything that changed since V1 is in [CHANGELOG.md](CHANGELOG.md).
+**New in V1.3:** smoother 1% lows (a texture streaming fix, on for cards with 12 GB or more), a new F9 performance panel, NVIDIA fixes (no dark streaks on characters, DLSS frame generation only on RTX 40 and 50) and fewer first-session stutters. Everything that changed is in [CHANGELOG.md](CHANGELOG.md).
 
 ---
 
 ## Just want to play? (no building)
 
-1. Go to **[Releases](../../releases)** and download the zip of the latest release (`Ryuki-V1.1-....zip`).
+1. Go to **[Releases](../../releases)** and download the zip of the latest release (`Ryuki-V1.3-....zip`).
 2. Right-click it, **Extract All…**, and pick a normal folder, for example `D:\Games\Ryuki`. Don't use Program Files, and don't start it from inside the zip.
 3. Double-click **`PLAY.cmd`**. If Windows says "Windows protected your PC", click **More info**, then **Run anyway**.
 4. A small window shows your card and its options. **Auto** picks settings for your card, so you can just click **Play**.

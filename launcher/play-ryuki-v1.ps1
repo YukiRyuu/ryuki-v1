@@ -1,4 +1,4 @@
-﻿# Ryuki V1.1 launcher (larp-based). Start it with "PLAY.cmd".
+﻿# Ryuki V1.3 launcher (larp-based). Start it with "PLAY.cmd".
 # It checks your PC, shows a small options window (your choices are remembered in options.txt),
 # asks for the game once, and makes a log zip on your Desktop if something goes wrong.
 #
@@ -8,7 +8,7 @@ param([switch]$DryRun, [switch]$NoWindow, [string]$Snapshot = '')
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 [System.Windows.Forms.Application]::EnableVisualStyles()
-$app = 'Ryuki V1.1'
+$app = 'Ryuki V1.3'
 function Show-Box($text, $buttons = 'OK', $icon = 'Information') {
     # -DryRun: the text goes to the console and a question is answered Yes, so a test opens no window.
     if ($DryRun) { Write-Host "[box] $($text -replace "`n+", ' ')"; return $(if ($buttons -eq 'YesNo') { 'Yes' } else { 'OK' }) }
@@ -448,6 +448,10 @@ if ($family -eq 'RDNA 3' -or $family -eq 'RDNA 2') {
     # RX 7000 and RX 6000 GPU-hang workaround (see RDNA3-larp-crash-leave-out-guide.md; RX 6800 XT hung at the first world load 2026-12-16 with three of these in flight). Not needed on other cards.
     $env:LARP_LEAVE_OUT = '38d7a05a71b688dd,ba8d52f4ea1a1bac,04b9be3756e8f41c,38ad582f523fd7cf,b09233175cb86373,4e12d1e7c112dfc2'
 }
+# Mip drop hold (V1.3): a texture's finer levels are kept 2 s after the game raised them, so the streaming stops
+# flipping them back and forth. On an RX 7900 XT the bench's 1% lows rose ~7 fps (34.5 -> 38-41 in the house),
+# same average, same picture. It keeps finer levels a little longer, so only cards with 12 GB or more get it.
+if ($gb -ge 12) { $env:LARP_DROP_HOLD_MS = '2000' }
 # Crash data costs about 4 fps; on only when asked for it (a file named crash-data.txt turns it on).
 if (Test-Path -LiteralPath (Join-Path $here 'crash-data.txt')) { $env:LARP_D3D12_DRED = '1' }
 # Picture extras. Texture sharpness: the game sets a second texture level bias for its upscaler (-1 at full render
@@ -540,7 +544,7 @@ if (Test-Path -LiteralPath $log) {
     Move-Item -LiteralPath $log -Destination (Join-Path $logs ('play-' + (Get-Item -LiteralPath $log).LastWriteTime.ToString('yyyy-MM-dd_HHmm') + '.log')) -Force
 }
 Set-Location $here
-Write-Host "Ryuki V1.1 is running. Keep this window open; it closes by itself."
+Write-Host "Ryuki V1.3 is running. Keep this window open; it closes by itself."
 Write-Host $summary
 Write-Host "Game: $title"
 $p = Start-Process -FilePath $exe -ArgumentList $argsList -NoNewWindow -PassThru `

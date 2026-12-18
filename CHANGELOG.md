@@ -1,5 +1,20 @@
 # Changelog
 
+## Ryuki V1.3 (18 December 2026)
+
+Changes since Ryuki V1.1 (17 December 2026). Measured on an RX 7900 XT unless said otherwise. (There is no V1.2: tester builds between the two were named V1.1-lab.)
+
+### New
+
+- **Smoother 1% lows: mip drop hold** (`LARP_DROP_HOLD_MS`). After the game raises a texture to finer levels, its drops wait 2 seconds, so the streaming no longer flips levels back and forth every frame. Bench on the island road and the house: 1% lows up about 7 fps (house 34.5 -> 38-41), same average fps, same picture. On by default for cards with 12 GB or more; cards with less keep the old behaviour until it is tested there.
+- **F9 performance panel**, redrawn as a full panel of its own in the build's colour.
+- **Fewer first-session stutters**: a new install keeps our play's pipelines loaded from its first session (the launcher ships the list of pipelines our play draws with).
+
+### Fixed
+
+- **NVIDIA cards**: shaders keep 32-bit maths for 16-bit values. With native 16-bit maths the driver refused 40 shaders on an RTX 3060 (dark streaks on characters).
+- **NVIDIA frame generation**: Auto uses DLSS frame generation only on RTX 40 and 50 cards; older NVIDIA cards get AMD FSR's.
+
 ## Ryuki V1.1 (17 December 2026)
 
 Changes since Ryuki V1 (16 December 2026). Measured on an RX 7900 XT unless said otherwise.
