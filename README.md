@@ -15,7 +15,7 @@ Ryuki V1 stands on the work of the larp community and many upstream projects: se
 1. Go to **[Releases](../../releases)** and download the zip of the latest release (`Ryuki-V1.3-....zip`).
 2. Right-click it, **Extract All…**, and pick a normal folder, for example `D:\Games\Ryuki`. Don't use Program Files, and don't start it from inside the zip.
 3. Double-click **`PLAY.cmd`**. If Windows says "Windows protected your PC", click **More info**, then **Run anyway**.
-4. A small window shows your card and its options. **Auto** picks settings for your card, so you can just click **Play**.
+4. The Ryuki window opens and shows your PC. **Auto** has already picked settings for your card, so you can just click **Play**. Hover any choice to see what it does.
 5. The first time, pick your game: the file `game_scarlett_master.exe` in your game folder.
 6. **The first start takes about 15–25 minutes**, and the game looks stuck or very slow while it prepares the graphics. Don't close it. Later starts are quick.
 7. Keep the black window open while you play. In game, **F9** shows or hides the fps panel and **F10** opens the settings.
@@ -26,7 +26,11 @@ Your saves are in the `Larp\data` folder. Keep that folder when you update to a 
 
 If it crashes, a `Ryuki-logs-....zip` appears on your Desktop. Send it to us with your card's name.
 
-### Options in the window
+### The window
+
+![The Ryuki V1.3 launcher: picture and speed choices as tiles and switches, Play button](docs/images/ryuki-v13-launcher.png)
+
+**Picture** and **Speed** are shown first; everything else is under **More options**. On Windows 11 the window is see-through and frosted; older Windows shows it as a dark panel.
 
 | Option | What it does |
 |---|---|
@@ -37,7 +41,9 @@ If it crashes, a `Ryuki-logs-....zip` appears on your Desktop. Send it to us wit
 | Picture: 8 GB card | Experimental: some textures are missing or wrong, and it may stutter |
 | Render size | How big the picture is drawn before FSR enlarges it. Smaller is faster and softer |
 | Frame generation | Shows about twice as many pictures. Keep it on unless it bothers you |
+| FPS panel | Shows frames per second and CPU / GPU use; **F9** shows and hides it in game |
 | Frame generation method | Auto picks by card; or choose Intel XeSS, AMD FSR, or NVIDIA DLSS (NVIDIA cards only). FSR gives a few more real frames but can break up around the character on fast mouse turns on RX 6000 / 7000 |
+| Play in a window | Instead of full screen; useful for recording or a second screen |
 | Unlock fps above 60 | Experimental. The game itself runs faster than on a console |
 | 4K output | 3840 x 2160 output for 4K screens, about a quarter fewer frames than 1440p. Needs 12 GB+ |
 | HDR | For HDR screens. Turn on **Use HDR** in Windows display settings first |
@@ -67,6 +73,8 @@ RX 7900 XT 20 GB, Ryzen 7 7800X3D, 32 GB RAM, 2560x1440 monitor. Real frames; fr
 
 The graphics card is the limit (98–100% busy).
 
+**New in V1.3:** the mip drop hold raised the benchmark's 1% lows by about 7 fps (in the house: 34.5 → about 41; on the island road: about 40 → 43), with the same average fps and the same picture.
+
 ![Ryuki V1 benchmark at 1440p: 62 real fps, 124 shown, by zone](docs/images/ryuki-v1-1440p.png)
 
 ![Ryuki V1 at 4K output: 40 real fps, 78 shown](docs/images/ryuki-v1-4k.png)
@@ -81,9 +89,12 @@ The graphics card is the limit (98–100% busy).
 
 - **Picture "Auto"**: video memory alone decides what the picture gives up: Series X from 15 GB, Series S for 10–15 GB, the 8 GB mode below 10 GB. The card's speed decides only the output (1080p on weaker cards) and the render size.
 - **Render size "Auto"**: 67% on high-end cards (and mid-range cards at 1080p), 58% on mid-range, 50% on others.
-- **Left-out shaders** (`LARP_LEAVE_OUT`): only on RX 7000 (RDNA 3) cards, where those shaders hang the driver. See [docs/rdna3-crash-leave-out-guide.md](docs/rdna3-crash-leave-out-guide.md).
+- **Left-out shaders** (`LARP_LEAVE_OUT`): only on RX 7000 (RDNA 3) and RX 6000 (RDNA 2) cards, where those shaders hang the driver. See [docs/rdna3-crash-leave-out-guide.md](docs/rdna3-crash-leave-out-guide.md).
 - **Wave-size tuning** (`LARP_MESH_WAVE32`, `LARP_WAVE64_*`): AMD only.
-- Upscaling uses AMD FSR, which also works on NVIDIA cards. Frame generation (Auto; the options window can pick another): Intel XeSS's on RX 6000 / RX 7000 (`bin\xess`; FSR's broke up around the character on fast mouse turns), AMD FSR's on RX 9000, DLSS's through NVIDIA Streamline on NVIDIA (`bin\streamline`).
+- **Mip drop hold** (`LARP_DROP_HOLD_MS=2000`): on cards with 12 GB or more. A texture's finer levels are kept 2 s after the game raised them, so streaming stops flipping them back and forth (smoother 1% lows).
+- **NVIDIA**: shaders keep 32-bit maths for 16-bit values (`LARP_NATIVE_F16=0`; with native 16-bit maths the driver refused 40 shaders on an RTX 3060).
+- **First session**: the pipelines our own play draws with are kept loaded from a new install's first start (`launcher/pipeline-seed`), so fewer stutters the first time through.
+- Upscaling uses AMD FSR, which also works on NVIDIA cards. Frame generation (Auto; the options window can pick another): Intel XeSS's on RX 6000 / RX 7000 (`bin\xess`; FSR's broke up around the character on fast mouse turns), AMD FSR's on RX 9000, DLSS's through NVIDIA Streamline on RTX 40 / 50 (`bin\streamline`), AMD FSR's on older NVIDIA cards.
 
 `play-ryuki-v1.ps1 -DryRun` prints the settings it would use without starting the game.
 
@@ -140,7 +151,7 @@ Ryuki V1 is mostly other people's work, put together, tuned and tested on RDNA 3
 - **letilav0** ([VISE](https://github.com/letilav0/VISE), VI Script Extender), which runs that benchmark route in the game.
 - **AMD FidelityFX SDK** (FSR upscaling and frame generation), **NVIDIA Streamline** (DLSS frame generation on NVIDIA cards) and the **Microsoft D3D12 Agility SDK**.
 
-**Our own part:** choosing and porting these changes; frame generation beside the next frame (`LARP_FG_ASYNC`); HDR with frame generation (the HUD layer kept out of generated frames); heaps made one at a time against long freezes; audio decoding on its own thread; the hitch recorder; shader settings chosen with AMD's shader analyzer (plain multiply, loop folding for 23 heavy shaders); the per-card launcher; and the RDNA 3 GPU-hang hunt that found the left-out mesh shaders. Every setting was tested with A/B runs on our card.
+**Our own part:** choosing and porting these changes; frame generation beside the next frame (`LARP_FG_ASYNC`); HDR with frame generation (the HUD layer kept out of generated frames); heaps made one at a time against long freezes; audio decoding on its own thread; the hitch recorder; shader settings chosen with AMD's shader analyzer (plain multiply, loop folding for 23 heavy shaders); the per-card launcher; the mip drop hold against streaming hitches (V1.3); the see-through launcher window (V1.3); and the RDNA 3 GPU-hang hunt that found the left-out mesh shaders. Every setting was tested with A/B runs on our card.
 
 ## License
 
